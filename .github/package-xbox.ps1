@@ -19,14 +19,14 @@ $certificate = New-SelfSignedCertificate -Type Custom -Subject 'CN=RetroHub' `
 try {
     $cer = "$stage/RetroHub.cer"
     $null = Export-Certificate -Cert $certificate -FilePath $cer
-    $null = Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\CurrentUser\Root'
+    $null = Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\Root'
     & $signTool sign /fd SHA256 /sha1 $certificate.Thumbprint $package.FullName
     if ($LASTEXITCODE -ne 0) { throw 'Falha na assinatura do pacote.' }
 
     & $signTool verify /pa /v $package.FullName
     if ($LASTEXITCODE -ne 0) { throw 'A assinatura do pacote não passou na verificação.' }
 } finally {
-    Remove-Item "Cert:\CurrentUser\Root\$($certificate.Thumbprint)" -ErrorAction SilentlyContinue
+    Remove-Item "Cert:\LocalMachine\Root\$($certificate.Thumbprint)" -ErrorAction SilentlyContinue
     Remove-Item "Cert:\CurrentUser\My\$($certificate.Thumbprint)" -DeleteKey -ErrorAction SilentlyContinue
 }
 
