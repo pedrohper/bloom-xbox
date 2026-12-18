@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 160" role="img" aria-label="bloom — wordmark (modo escuro)">
+  <title>bloom — wordmark (modo escuro)</title>
+  <g transform="translate(13.00,12.00) scale(1.00000)" fill="none" stroke="#F4F2EC" stroke-width="22.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 11.25 11.25 L 11.25 124.75 L 50.00 124.75 A 38.75 38.75 0 1 0 11.25 86.00"/>
+    <line x1="130.25" y1="11.25" x2="130.25" y2="124.75"/>
+    <circle cx="210.50" cy="86.00" r="38.75"/>
+    <circle cx="324.50" cy="86.00" r="38.75"/>
+    <path d="M 402.75 124.75 L 402.75 77.25 A 30.00 30.00 0 0 1 462.75 77.25 L 462.75 124.75 M 462.75 77.25 A 30.00 30.00 0 0 1 522.75 77.25 L 522.75 124.75"/>
+  </g>
+</svg>

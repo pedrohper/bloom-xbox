@@ -3,16 +3,16 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Microsoft.UI.Xaml.Controls"
     RequiresPointer="Never"
-    Background="#121519">
+    Background="#161B2E">
     <Grid>
         <controls:WebView2 x:Name="Browser" IsTabStop="False" IsHitTestVisible="False" />
         <ContentControl x:Name="InputAnchor" IsTabStop="True" UseSystemFocusVisuals="False"
                  HorizontalAlignment="Left" VerticalAlignment="Top" Width="1" Height="1"
-                 AutomationProperties.Name="Controle do RetroHub" />
-        <Grid x:Name="NativeScreen" Background="#121519">
+                 AutomationProperties.Name="Controle do bloom" />
+        <Grid x:Name="NativeScreen" Background="#161B2E">
             <ScrollViewer Margin="48,30" VerticalScrollBarVisibility="Auto" IsTabStop="False">
                 <StackPanel Spacing="12">
-                    <TextBlock Text="RetroHub" Foreground="#79E8B6" FontSize="36" FontWeight="SemiBold" />
+                    <TextBlock Text="bloom" Foreground="#3BC4B6" FontSize="36" FontWeight="SemiBold" />
                     <TextBlock x:Name="NativeStatus" Text="Iniciando a interface…" FontSize="28" TextWrapping="Wrap" />
                     <TextBlock x:Name="NativeDetails" FontSize="20" TextWrapping="Wrap" />
                 </StackPanel>

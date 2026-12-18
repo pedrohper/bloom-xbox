@@ -45,10 +45,6 @@ function selectGame(id) {
 }
 
 function move(key) {
-  if (key === "lb" || key === "rb") {
-    if (systems.length) setSystem((systemIndex + systems.length + (key === "lb" ? -1 : 1)) % systems.length);
-    return;
-  }
 
   if (area === "systems") {
     if (key === "up") setSystem(systemIndex - 1);
@@ -67,19 +63,120 @@ function move(key) {
   }
 }
 
+const home = document.querySelector("#home");
+const library = document.querySelector("main");
+const rail = document.querySelector("#rail");
+const dock = document.querySelector("#dock");
+const caption = document.querySelector("#caption");
+const tabs = document.querySelectorAll("nav span");
+const action = document.querySelector("footer b");
+const clock = document.querySelector("time");
+function tick() {
+  clock.textContent = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+tick();
+setInterval(tick, 15000);
+
+let page = 0, cursor = 0, shortcut = -1;
+let all = [], recent = [], favorites = [], shelf = [];
+function readKeys(name) {
+  try {
+    const keys = JSON.parse(localStorage.getItem(name));
+    if (Array.isArray(keys)) return keys.filter(key => typeof key === "string");
+  } catch { /* Storage can be unavailable in WebView. */ }
+  return [];
+}
+function saveKeys(name, list) {
+  try { localStorage.setItem(name, JSON.stringify(list.map(game => game.key))); }
+  catch { statusLine.textContent = "Não foi possível guardar a lista neste Xbox."; }
+}
+function resume(id) {
+  const last = all.find(g => g.id === id);
+  if (last) {
+    recent = [last, ...recent.filter(g => g !== last)].slice(0, 20);
+    saveKeys("recent", recent);
+    selectGame(id);
+  }
+  changePage(0);
+}
+function changePage(index) {
+  page = index;
+  shortcut = -1;
+  cursor = 0;
+  // Seed the first visit with one title per system, without claiming it was played.
+  const picks = systems.map(s => s.games[0]).filter(Boolean);
+  shelf = page === 2 ? favorites : [...new Set([...recent, ...picks, ...all.slice(0, 12)])].slice(0, Math.max(12, recent.length));
+}
+function toggleFavorite(game) {
+  if (!game) return;
+  if (favorites.includes(game)) favorites.splice(favorites.indexOf(game), 1);
+  else favorites.unshift(game);
+  saveKeys("favorites", favorites);
+  cursor = Math.max(0, Math.min(cursor, shelf.length - 1));
+}
+function draw() {
+  library.hidden = page !== 1;
+  home.hidden = page === 1;
+  tabs.forEach((tab, i) => tab.classList.toggle("active", i === page));
+  Array.from(dock.children).forEach((item, i) => item.classList.toggle("active", shortcut === i));
+  action.textContent = shortcut >= 0 || (page === 1 && area === "systems") ? "Abrir" : "Jogar";
+  if (page === 1) {
+    render();
+    gameName.classList.toggle("heart", favorites.includes(games()[gameIndex]));
+    return;
+  }
+  const current = shelf[cursor];
+  const cards = [];
+  for (let offset = -3; offset <= 3; offset++) {
+    const game = shelf[shelf.length >= 7 ? (cursor + offset + shelf.length) % shelf.length : cursor + offset];
+    if (!game) continue;
+    const tile = makeTile(game);
+    tile.dataset.offset = offset;
+    tile.classList.toggle("focused", offset === 0 && shortcut < 0);
+    cards.push(tile);
+  }
+  rail.replaceChildren(...cards);
+  caption.firstElementChild.textContent = current?.name ?? (page === 2 ? "Sem favoritos ainda" : "Biblioteca vazia");
+  caption.firstElementChild.classList.toggle("heart", favorites.includes(current));
+  caption.lastElementChild.textContent = current ?
+    [current.system, recent.includes(current) ? "Jogar novamente" : "", (cursor + 1) + " / " + shelf.length].filter(Boolean).join("  ·  ") :
+    page === 2 ? "Pressione X em um jogo para guardar aqui." : "Conecte o SSD e reabra o bloom.";
+}
 function handleInput(key) {
   if (!diagnostics.hidden) {
     if (key === "b") post("closeDiagnostics");
     return;
   }
+  if (key === "y") return post("last");
+  if (key === "lb" || key === "rb") changePage((page + (key === "lb" ? 2 : 1)) % 3);
+  else if (shortcut >= 0) {
+    if (key === "up" || key === "b") shortcut = -1;
+    if (key === "left") shortcut = (shortcut + 3) % 4;
+    if (key === "right") shortcut = (shortcut + 1) % 4;
+    if (key === "a") {
+      if (shortcut === 3) post("diagnostics");
+      else changePage(shortcut);
+    }
+  } else if (page === 1) {
+    if (key === "b" && area === "systems") changePage(0);
+    else if (key === "x" && area === "games") toggleFavorite(games()[gameIndex]);
+    else libraryInput(key);
+  } else if (key === "down") shortcut = page;
+  else if (key === "b") changePage(0);
+  else if (key === "left" && shelf.length) cursor = (cursor + shelf.length - 1) % shelf.length;
+  else if (key === "right" && shelf.length) cursor = (cursor + 1) % shelf.length;
+  else if (key === "x") toggleFavorite(shelf[cursor]);
+  else if (key === "a" && shelf[cursor]) post("launch", { id: shelf[cursor].id });
+  draw();
+}
 
+function libraryInput(key) {
   if (key === "b") area = "systems";
   else if (key === "y") post("last");
   else if (key === "a" && area === "games") {
     const game = games()[gameIndex];
     if (game) post("launch", { id: game.id });
   } else move(key);
-  render();
 }
 
 function makeTile(game) {
@@ -88,14 +185,16 @@ function makeTile(game) {
   const art = document.createElement("div");
   art.className = "art";
   const fallback = document.createElement("span");
-  fallback.textContent = "Sem capa";
+  fallback.textContent = game.name;
   if (game.cover) {
     const image = document.createElement("img");
     image.alt = "";
     image.decoding = "async";
     image.addEventListener("error", () => art.replaceChildren(fallback), { once: true });
-    art.append(image);
     image.src = "/cover/" + game.id;
+    const backdrop = image.cloneNode();
+    backdrop.className = "backdrop";
+    art.append(backdrop, image);
   } else art.append(fallback);
   const name = document.createElement("div");
   name.className = "tile-name";
@@ -151,15 +250,19 @@ bridge.addEventListener("message", ({ data }) => {
       systems = data.systems;
       systemIndex = gameIndex = 0;
       area = systems[0]?.games.length ? "games" : "systems";
-      selectGame(data.last);
+      all = systems.flatMap(s => s.games.map(g => Object.assign(g, { system: s.name })));
+      const lookup = new Map(all.map(g => [g.key, g]));
+      recent = readKeys("recent").map(k => lookup.get(k)).filter(Boolean);
+      favorites = readKeys("favorites").map(k => lookup.get(k)).filter(Boolean);
+      resume(data.last);
       statusLine.textContent = data.message;
-      render();
+      draw();
       break;
     case "select":
-      selectGame(data.id);
+      if (data.id >= 0) resume(data.id);
       if (data.id >= 0) diagnostics.hidden = true;
       statusLine.textContent = data.message;
-      render();
+      draw();
       break;
     case "status":
       statusLine.textContent = data.message;

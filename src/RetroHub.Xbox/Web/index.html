@@ -3,16 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
-  <title>RetroHub</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>bloom</title>
   <link rel="stylesheet" href="/app.css">
   <script src="/app.js" defer></script>
 </head>
 <body>
   <header>
-    <h1>RetroHub</h1>
-    <p id="status" role="status">Lendo o SSD…</p>
+    <h1><img src="/bloom.svg" alt="bloom"></h1>
+    <nav><kbd>LB</kbd><span>Início</span><span>Biblioteca</span><span>Favoritos</span><kbd>RB</kbd></nav>
+    <time></time>
   </header>
+  <p id="status" role="status">Lendo o SSD…</p>
+  <section id="home">
+    <div id="rail"></div>
+    <div id="caption" aria-live="polite"><strong></strong><small></small></div>
+  </section>
   <main>
     <aside aria-label="Sistemas">
       <ul id="systems"></ul>
@@ -26,11 +32,14 @@
     </section>
   </main>
   <footer>
-    <span><kbd>LB</kbd> <kbd>RB</kbd> Sistema</span>
-    <span><kbd>A</kbd> Abrir</span>
     <span><kbd>B</kbd> Voltar</span>
-    <span><kbd>Y</kbd> Último jogo</span>
-    <span><kbd>Menu</kbd> Diagnóstico</span>
+    <div id="dock">
+      <svg aria-label="Início" viewBox="0 0 24 24"><path d="M3 10 12 3 21 10V21H15V14H9V21H3Z"/></svg>
+      <svg aria-label="Biblioteca" viewBox="0 0 24 24"><path d="M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z"/></svg>
+      <svg aria-label="Favoritos" viewBox="0 0 24 24"><path d="M12 21 3 12C-2 5 7 0 12 7 17 0 26 5 21 12Z"/></svg>
+      <svg aria-label="Diagnóstico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 11V17M12 7V8"/></svg>
+    </div>
+    <span><kbd>X</kbd> Favorito　<kbd>A</kbd> <b>Jogar</b></span>
   </footer>
   <section id="diagnostics" aria-labelledby="diagnostic-title" hidden>
     <div>

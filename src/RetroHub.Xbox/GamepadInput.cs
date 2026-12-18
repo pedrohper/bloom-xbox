@@ -11,6 +11,7 @@ namespace RetroHub.Xbox
         private static readonly (GamepadButtons button, string name)[] Actions =
         {
             (GamepadButtons.A, "a"), (GamepadButtons.B, "b"), (GamepadButtons.Y, "y"),
+            (GamepadButtons.X, "x"),
             (GamepadButtons.LeftShoulder, "lb"), (GamepadButtons.RightShoulder, "rb"),
             (GamepadButtons.Menu, "menu")
         };

@@ -63,7 +63,7 @@ namespace RetroHub.Xbox
             {
                 returnCount++;
                 CloseDiagnostics();
-                ShowLastGame("De volta ao RetroHub.");
+                ShowLastGame("De volta ao bloom.");
             }
             if (started)
                 return;
@@ -162,6 +162,7 @@ namespace RetroHub.Xbox
                     {
                         ["id"] = JsonValue.CreateNumberValue(item.id),
                         ["name"] = JsonValue.CreateStringValue(item.game.Name),
+                        ["key"] = JsonValue.CreateStringValue(item.game.Key),
                         ["cover"] = JsonValue.CreateBooleanValue(item.game.CoverPath != null)
                     };
                     games.Add(game);
@@ -187,9 +188,12 @@ namespace RetroHub.Xbox
                 }
 
                 var path = request.AbsolutePath;
-                if (path == "/index.html" || path == "/app.css" || path == "/app.js")
+                if (path == "/index.html" || path == "/app.css" || path == "/app.js" ||
+                    path == "/bloom.svg" || path == "/fredoka.woff2" || path == "/nunito.woff2")
                 {
-                    var contentType = path == "/index.html" ? "text/html; charset=utf-8" :
+                    var contentType = path == "/bloom.svg" ? "image/svg+xml" :
+                        path.EndsWith(".woff2", StringComparison.Ordinal) ? "font/woff2" :
+                        path == "/index.html" ? "text/html; charset=utf-8" :
                         path == "/app.css" ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8";
                     var web = await Package.Current.InstalledLocation.GetFolderAsync("Web");
                     var file = await web.GetFileAsync(path.Substring(1));
@@ -248,6 +252,9 @@ namespace RetroHub.Xbox
                 case "last":
                     ShowLastGame();
                     break;
+                case "diagnostics":
+                    OnInput("menu");
+                    break;
                 case "closeDiagnostics":
                     CloseDiagnostics();
                     break;
@@ -277,7 +284,7 @@ namespace RetroHub.Xbox
                 ["last"] = JsonValue.CreateNumberValue(FindLastGame()),
                 ["message"] = JsonValue.CreateStringValue(catalog.Games.Count == 0 ?
                     catalog.Issue ?? lastError ?? "Nenhum jogo encontrado." :
-                    returnCount > 0 ? "De volta ao RetroHub." : "")
+                    returnCount > 0 ? "De volta ao bloom." : "")
             });
         }
 
