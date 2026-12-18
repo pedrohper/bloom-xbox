@@ -37,6 +37,7 @@
     <AppxManifest Include="Package.appxmanifest" />
     <Content Include="Assets\*.png" />
     <Content Include="Web\*" />
+    <EmbeddedResource Include="Properties\Default.rd.xml" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NETCore.UniversalWindowsPlatform" Version="6.2.14" />
