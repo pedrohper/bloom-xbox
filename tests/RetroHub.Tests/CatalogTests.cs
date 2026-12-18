@@ -67,6 +67,19 @@ namespace RetroHub.Tests
         }
 
         [Theory]
+        [InlineData("gcwii_libretro.dll")]
+        [InlineData("GCWII_libretro.dll")]
+        [InlineData("dolphin_libretro.dll")]
+        public void UsesInstalledDolphinCoreForRetroPassAlias(string core)
+        {
+            var system = Catalog.ReadSystems(Systems.Replace("ilha_libretro.dll", core))[0];
+            var game = Catalog.ReadGames(system, Games, out _)[0];
+            var link = Uri.UnescapeDataString(LaunchLink.Create('E', game).OriginalString);
+            Assert.Contains(@"cores\dolphin_libretro.dll", link);
+            Assert.EndsWith("&launchOnExit=retrohub:", link);
+        }
+
+        [Theory]
         [InlineData(0, "retroarch", @"retroarch -L cores\ilha_libretro.dll")]
         [InlineData(1, "xbsx2", "xbsx2.exe")]
         public void LaunchUriPreservesQueryBoundariesAndDecodesTheRomOnce(int system, string scheme, string command)
