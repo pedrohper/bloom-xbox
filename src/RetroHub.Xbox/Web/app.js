@@ -723,6 +723,14 @@ bridge.addEventListener("message", ({ data }) => {
       notify(data.message);
       draw();
       break;
+    case "launchFailed": {
+      const g=all.find(item=>item.id===data.id);
+      if(g) {
+        records[g.key]=doctorRecord(entryFor(g),data.message,Date.now());
+        remember(scoped("records"),records);
+      }
+      break;
+    }
     case "launched":
       startSession(data.id);
       resume(data.id);

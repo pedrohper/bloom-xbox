@@ -15,3 +15,9 @@ O QR de convidado permite ver títulos, placar e votar por navegador. O QR de or
 Quem organiza pode dar 1, 2 ou 5 minutos à próxima votação ou deixá-la sem tempo. O servidor encerra no prazo, mesmo após reiniciar. Revanche sorteia novas chaves com os mesmos participantes do torneio encerrado. O histórico guarda os 50 campeões mais recentes em party.json e mostra dez no navegador. /screen mantém o formato lido pelo Xbox.
 
 O monitor opcional lê health.json com checked em milissegundos, online, total e matches. Mostra uma comparação com o backup anterior e expira em dez minutos.
+
+O catálogo do anfitrião permite enviar uma seleção à TV por dez minutos. Abra Festa e Placar e votação. Escolha o item marcado Do celular e confirme em Jogar. A seleção não inicia nenhum emulador automaticamente. O serviço só mantém a última sugestão em memória.
+
+No Xbox, abra Sistema e ajustes e depois Bloom Doctor. Uma chamada aceita pelo sistema não garante que o jogo abriu. Use a ficha do jogo para relatar falhas e marcar o resultado dos testes. Em Minha coleção use RT para ver medalhas e recomendações.
+
+Para examinar uma cópia privada da configuração, rode python3 tools/doctor.py CAMINHO. Com --stage PASTA_NOVA o utilitário guarda o original e uma proposta de restauração dos botões e eixos do primeiro controle. A configuração contém credenciais. Guarde os arquivos fora do repositório. A ferramenta não grava no console.

@@ -30,6 +30,7 @@ function browserState(){
   // A duration avoids comparing the clocks of the phone and the server.
   return {...s,remaining:endsAt&&!s.poll.closed?Math.max(0,endsAt-Date.now()):null,champions:state.champions.slice(0,10)};
 }
+let selection,selectionExpiry=0;
 http.createServer(async(req,res)=>{
  const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(obj));};
  res.setHeader('Cache-Control','no-store');
@@ -47,7 +48,9 @@ http.createServer(async(req,res)=>{
       const {checked,online,total,matches}=JSON.parse(fs.readFileSync(join(root,'health.json')));
       if(Date.now()-checked<600000)health={checked,online,total,matches};
     } catch { /* Party remains usable without the optional backup monitor. */ }
-    return send(200,{...snapshot(),health});
+    const screen={...snapshot(),health};
+    if(selection && Date.now()<selectionExpiry)screen.selection=selection;
+    return send(200,screen);
   }
   if(path==='/games')return send(200,catalog);
   const mime=new Map([['/','text/html'],['/party.css','text/css'],['/party.js','text/javascript']]).get(path);
@@ -68,6 +71,12 @@ http.createServer(async(req,res)=>{
    draft.poll.votes[createHash('sha256').update(player).digest('hex')]=value;
   }else{
    if(req.headers.authorization!=='Bearer '+secret)return send(403,{error:'Use o QR do anfitrião.'});
+   if(action==='select'){
+     if(value!==null && (!Number.isInteger(value)||!catalog[value]))return send(400,{error:'Jogo fora do catálogo.'});
+     selection=value===null?null:catalog[value];
+     selectionExpiry=Date.now()+600000;
+     return send(200,browserState());
+   }
    if(action==='poll'){
      const endsAt=deadline(value,Date.now());
      draft.poll={...round(),...(endsAt?{endsAt}:{})};

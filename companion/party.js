@@ -64,7 +64,7 @@ async function act(action,value,id){
   if(!r.ok)throw Error(s.error||"Falha ao atualizar.");
   if(action==="vote")localStorage.setItem("vote",id+":"+value);
   if(v===version){
-   el("notice").textContent="";ends=remaining===null?null:performance.now()+remaining;
+   el("notice").textContent=action==="select"?"Seleção atualizada. Na TV, abra Festa e escolha Placar e votação.":"";ends=remaining===null?null:performance.now()+remaining;
    if(action||JSON.stringify(s)!==JSON.stringify(current))draw(s);
    tick();
   }
@@ -77,7 +77,8 @@ el("pairs").onclick=()=>act("start",current.teams);
 function search(){
  const found=catalog.filter(g=>(g.title+" "+g.system).toLowerCase().includes(el("search").value.trim().toLowerCase()));
  el("games").replaceChildren();
- for(const g of found.slice(0,limit))line("games",g.title+" · "+g.system);
+ if(host)line("games","Limpar seleção da TV",()=>act("select",null));
+ for(const g of found.slice(0,limit))line("games",g.title+" · "+g.system+(host?" · Enviar à TV":""),host?()=>act("select",catalog.indexOf(g)):null);
  el("more").hidden=limit>=found.length;
  if(!found.length)line("games","Nenhum jogo encontrado.");
 }

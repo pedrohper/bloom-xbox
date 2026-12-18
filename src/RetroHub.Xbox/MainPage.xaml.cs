@@ -476,7 +476,7 @@ namespace RetroHub.Xbox
                 var support = await Launcher.QueryUriSupportAsync(uri, LaunchQuerySupportType.Uri);
                 if (support == LaunchQuerySupportStatus.AppNotInstalled || support == LaunchQuerySupportStatus.NotSupported)
                 {
-                    LaunchError(emulator + " indisponível para este protocolo. (" + support + ")");
+                    LaunchError(game, emulator + " indisponível para este protocolo. (" + support + ")");
                     return;
                 }
                 if (!active || !visible)
@@ -486,13 +486,13 @@ namespace RetroHub.Xbox
                 saved = true;
                 launched = await Launcher.LaunchUriAsync(uri);
                 if (!launched)
-                    LaunchError("O Xbox não conseguiu chamar o " + emulator + ". (LaunchUriAsync: false)");
+                    LaunchError(game, "O Xbox não conseguiu chamar o " + emulator + ". (LaunchUriAsync: false)");
                 else
                     Send("launched", new JsonObject { ["id"] = JsonValue.CreateNumberValue(catalog.Games.IndexOf(game)) });
             }
             catch (Exception error)
             {
-                LaunchError(UsbCatalog.Describe("Falha ao chamar o " + emulator, error));
+                LaunchError(game, UsbCatalog.Describe("Falha ao chamar o " + emulator, error));
             }
             finally
             {
@@ -507,8 +507,12 @@ namespace RetroHub.Xbox
             }
         }
 
-        private void LaunchError(string message)
+        private void LaunchError(Game game, string message)
         {
+            Send("launchFailed", new JsonObject {
+                ["id"] = JsonValue.CreateNumberValue(catalog.Games.IndexOf(game)),
+                ["message"] = JsonValue.CreateStringValue(message)
+            });
             lastError = message;
             SendStatus(message);
             RefreshDiagnostics();

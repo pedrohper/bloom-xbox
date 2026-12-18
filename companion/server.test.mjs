@@ -117,3 +117,13 @@ test('dados antigos são preservados e /screen mantém o formato',async t=>{
  const next=await ok('rematch',null,'t-old',true);
  assert.deepEqual([...next.t.waiting].sort(),['Ana','Bia']);
 });
+test('only host can send a catalog selection to the Xbox',async t=>{
+ const {get,act,ok}=await boot(t);
+ assert.equal((await act('select',0)).status,403);
+ assert.equal((await act('select',-1,null,true)).status,400);
+ await ok('select',0,null,true);
+ assert.equal((await get('/screen')).selection.title,'One');
+ assert.equal((await get('/state')).selection,undefined);
+ await ok('select',null,null,true);
+ assert.equal((await get('/screen')).selection,undefined);
+});

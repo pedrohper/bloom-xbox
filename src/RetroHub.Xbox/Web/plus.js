@@ -61,7 +61,7 @@ function startSession(id) {
   sessions.unshift(item);
   sessions.length = Math.min(sessions.length,500);
   activeSession = item;
-  records[game.key] = {...entryFor(game), launches:(entryFor(game).launches||0)+1};
+  records[game.key] = {...doctorRecord(entryFor(game),null,item.start), launches:(entryFor(game).launches||0)+1};
   remember(scoped("records"), records);
   remember(scoped("sessions"), sessions);
   closePanel();
@@ -143,7 +143,7 @@ function renderPanel() {
     hero(icon(avatar)); text("↑ na tela inicial troca de perfil.");
     goto("Perfis","profiles"); add("Buscar e filtrar",()=>showPanel("filter",{}));
     goto("Minha coleção","personal"); goto("Festa","party");
-    goto("Personalizar","style"); goto("Sistema e ajustes","network");
+    goto("Personalizar","style"); goto("Sistema e ajustes","network","Bloom Doctor");
   } else if (kind==="profiles") {
     title("Quem vai jogar?", "Favoritos e histórico individuais");
     text("Os saves dos emuladores são compartilhados neste Xbox.");
@@ -199,6 +199,7 @@ function renderPanel() {
     cycle("Progresso",["Sem marca","Quero jogar","Jogando","Zerado"],rec.stage||"Sem marca",stage=>updateRecord(g,{stage}));
     cycle("Avaliação",[0,1,2,3,4,5],rec.rating||0,rating=>updateRecord(g,{rating}));
     add("Controles e detalhes",()=>showPanel("details",g));
+    add("Bloom Doctor",()=>showPanel("report",g),rec.issue|| (rec.failure?"Falha ao abrir":"Compatibilidade"));
     if(capture)add("Ver capturas",()=>showPanel("album",saved.find(s=>s.game===g).history.filter(h=>h.thumb)));
   } else if(kind==="details") {
     title("Detalhes",data.system);
@@ -213,6 +214,20 @@ function renderPanel() {
     }
     goto("Histórico e retrospectiva","history");goto("Máquina do tempo","years");
     add("Álbum de memórias",()=>showPanel("album",saved.flatMap(s=>s.history.filter(h=>h.thumb).map(h=>({...h,name:s.game.name})))));
+    goto("Medalhas Bloom","medals");goto("Para você","recommend");
+  } else if(kind==="medals"){
+    const badges=medals(records);
+    title("Medalhas Bloom",profile);
+    hero(icon(avatar));text(badges.filter(b=>b.count>=b.target).length+" de "+badges.length+" medalhas locais");
+    text("Baseadas nas aberturas e nas suas marcações, independentes do RetroAchievements.");
+    for(const b of badges)add((b.count>=b.target?"★ ":"☆ ")+b.name,()=>showPanel("history"),Math.min(b.count,b.target)+"/"+b.target+" "+b.unit);
+    foot.textContent="A  Retrospectiva       B  Voltar";
+  } else if(kind==="recommend"){
+    const picks=suggest(all,records,favorites);
+    title("Para você",profile);
+    text("Jogos ainda não abertos, escolhidos pelos seus gêneros favoritos, avaliações e lista Quero jogar.");
+    if(!picks.length){text("Marque um jogo como Quero jogar ou favorite um título com gênero.");add("Buscar jogos",()=>showPanel("filter",{}));}
+    for(const g of picks)gameRow(g,genreOf(g));
   } else if(kind==="history") {
     const year=state.year??new Date().getFullYear(),stats=yearSummary(sessions,year);
     title("Retrospectiva "+year,"LB / RB muda o ano");
@@ -256,8 +271,29 @@ function renderPanel() {
     add("Tema, sons e animações",()=>{closePanel();settingsInput("menu");});
     add("Diagnóstico do Xbox",()=>{closePanel();post("diagnostics");});
     add("Reler SSD",()=>{closePanel();rescan();});
-    add("Verificação da biblioteca",()=>showPanel("audit"));
+    goto("Bloom Doctor","doctor","Jogos e SSD");
     goto("Conquistas e retomada","resume");
+  } else if(kind==="doctor") {
+    const problems=all.filter(g=>entryFor(g).failure||entryFor(g).issue);
+    title("Bloom Doctor",problems.length+" jogos com pendências");
+    text("O Xbox informa se aceitou abrir o emulador. Para registrar tela preta ou controle invertido, abra a ficha do jogo e selecione Bloom Doctor.");
+    text("Os relatos ficam neste perfil. Nenhuma configuração é alterada.");
+    goto("Verificação da biblioteca","audit");
+    add("Diagnóstico do Xbox",()=>{closePanel();post("diagnostics");});
+    for(const g of problems)add(displayTitle(g.name),()=>showPanel("report",g),entryFor(g).issue||"Falha ao abrir",cover(g));
+  } else if(kind==="report") {
+    const g=data,r=entryFor(g);
+    title("Bloom Doctor",displayTitle(g.name));
+    if(g.cover)hero(cover(g));
+    text(g.system+" · "+(g.core||"Emulador"));
+    if(r.checked)text(stamp(r.checked)+" · "+(r.failure||"Chamada aceita pelo Xbox"));
+    text(r.issue==="Controle"?"Compare o direcional e o analógico no emulador. Confira o remapeamento da porta 1.":r.issue==="Tela preta"?"Abra o mesmo arquivo direto no emulador e confira o núcleo e a BIOS.":g.controls||"Registre como o jogo funcionou neste console.");
+    cycle("Meu teste",["Sem teste","Funciona","Controle","Tela preta","Lentidão","Fecha sozinho"],r.issue||r.tested||"Sem teste",v=>{
+      updateRecord(g,{tested:v,issue:["Sem teste","Funciona"].includes(v)?null:v});
+    });
+    add("Testar de novo",()=>post("launch",{id:g.id}));
+    add("Controles e detalhes",()=>showPanel("details",g));
+    add("Voltar",popPanel);
   } else if(kind==="audit") {
     title("Verificação local","Catálogo do SSD");
     const missing=all.filter(g=>!g.cover);
@@ -280,13 +316,17 @@ function renderPanel() {
       text(live.t?.champion?"Campeão · "+live.t.champion:live.t?.waiting?.slice(0,2).join(" × ")||"Sem torneio em andamento");
       for(const [i,pair] of live.ranking.slice(0,4).entries())text((i+1)+" · "+pair[0]+" · "+pair[1]+" vitórias");
       text(live.poll.closed?"Votação encerrada":"Votação aberta");
-      live.poll.choices.slice(0,5).forEach((g,i)=>{
+      const received=typeof live.selection?.title==="string";
+      const options=live.poll.choices.slice(0,5);
+      if(received)options.push(live.selection);
+      options.forEach((g,i)=>{
         const matches=all.filter(item=>item.system===g.system && (fold(displayTitle(item.name))===fold(g.title)||fold(item.key.split(/[\\/]/).pop().split(" (")[0].replace(/\.[^.]+$/,""))===fold(g.title)));
-        add(g.title,()=>{if(matches.length)openCard(matches[0]);else showPanel("filter",{query:g.title});},String(live.tally[i]||0)+" votos");
+        add(g.title,()=>{if(matches.length)openCard(matches[0]);else showPanel("filter",{query:g.title});},g===live.selection?"Do celular":String(live.tally[i]||0)+" votos");
       });
     }else add("Tentar novamente",pollPanel);
   } else if(kind==="host") {
     title("Anfitrião","Mostre este código só a quem vai organizar");
+    text("Escolha um jogo no catálogo do celular e abra Placar e votação na TV.");
     hero(party.host);text("Controle as votações e o torneio pelo celular.");
     add("Fechar",popPanel);
   }
@@ -340,4 +380,43 @@ function resetIdle() {
     screen.hidden=false;next();slide=setInterval(next,12000);
   },minutes*60000);
   return wasOpen;
+}
+
+function doctorRecord(previous,failure,time) {
+  return {...previous,failure,checked:time};
+}
+function medals(book) {
+  const games=Object.values(book);
+  const played=games.filter(g=>g.launches).length;
+  return [
+    {name:"Primeiros passos",count:played,target:1,unit:"jogo aberto"},
+    {name:"Créditos finais",count:games.filter(g=>g.stage==="Zerado").length,target:1,unit:"zerado"},
+    {name:"Explorador",count:played,target:10,unit:"jogos abertos"},
+    {name:"Crítico",count:games.filter(g=>g.rating>0).length,target:5,unit:"avaliações"},
+    {name:"Veterano",count:games.filter(g=>g.stage==="Zerado").length,target:10,unit:"zerados"}
+  ];
+}
+function suggest(library,book,stars) {
+  const favoritesSet=new Set(stars);
+  const genres=new Map(),seen=new Set(),pool=[];
+  const title=g=>fold(displayTitle(g.name));
+  for(const g of library){
+    const r=book[g.key]||{},genre=genreOf(g);
+    if(r.launches||r.stage==="Zerado")seen.add(title(g));
+    if(genre!=="Outros" && (favoritesSet.has(g)||r.rating>=4||r.launches))
+      genres.set(genre,(genres.get(genre)||0)+(favoritesSet.has(g)?4:0)+(r.rating||0)+Math.min(3,r.launches||0));
+  }
+  for(const g of library){
+    const r=book[g.key]||{};
+    if(r.failure||r.issue||seen.has(title(g))||r.rating<=2&&r.rating>0)continue;
+    const score=(r.stage==="Quero jogar"?1000:0)+(genres.get(genreOf(g))||0);
+    if(score)pool.push({g,score});
+  }
+  const result=[];
+  for(const {g} of pool.sort((a,b)=>b.score-a.score)){
+    if(seen.has(title(g)))continue;
+    seen.add(title(g));result.push(g);
+    if(result.length===24)break;
+  }
+  return result;
 }

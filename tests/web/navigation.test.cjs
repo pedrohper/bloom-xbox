@@ -41,3 +41,21 @@ test("recap counts distinct games and completed minutes within the year",()=>{
   const summary=context.yearSummary([s,s,{...s,key:"b",duration:0},{...s,start:0}],2025);
   assert.deepEqual([summary.total,summary.distinct,summary.minutes],[3,2,"2 min"]);
 });
+test("Doctor keeps reports separate from successful emulator dispatch",()=>{
+ const prev={stage:"Jogando",issue:"Tela preta"};
+ const result=context.doctorRecord(prev,"missing",100);
+ assert.equal(result.failure,"missing");
+ assert.equal(result.stage,"Jogando");
+ assert.equal(context.doctorRecord(result,null,101).issue,"Tela preta");
+ assert.equal(context.doctorRecord(result,null,101).failure,null);
+ assert.equal(prev.failure,undefined);
+});
+test("recommendations avoid finished games, failures and duplicate editions",()=>{
+ const lib=["A","B","C","D","E","F"].map(key=>({key,name:key==="F"?"E":key,tags:[2,"Corrida"],system:"SNES"}));
+ const list=context.suggest(lib,{A:{rating:5,launches:2},B:{stage:"Zerado"},C:{failure:"missing"},D:{issue:"Controle"}},[]);
+ assert.deepEqual(Array.from(list,g=>g.key),["E"]);
+});
+test("local medals count distinct played games and marked finishes",()=>{
+ const badges=context.medals({a:{launches:40},b:{stage:"Zerado"}});
+ assert.deepEqual(Array.from(badges.slice(0,2),b=>b.count),[1,1]);
+});
