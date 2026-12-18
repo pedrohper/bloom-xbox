@@ -1,0 +1,407 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.Web.WebView2.Core;
+using RetroHub.Core;
+using Windows.ApplicationModel;
+using Windows.Data.Json;
+using Windows.Storage;
+using Windows.System;
+using Windows.UI.Core;
+using Windows.UI.Xaml;
+using Windows.UI.Xaml.Controls;
+
+namespace RetroHub.Xbox
+{
+    public sealed partial class MainPage : Page
+    {
+        private const string Origin = "https://retrohub.invalid";
+        private const string Home = Origin + "/index.html";
+        private const string LastGame = "lastGame";
+        private readonly GamepadInput input = new GamepadInput();
+        private readonly UsbCatalog catalog = new UsbCatalog();
+        private readonly Windows.Foundation.Collections.IPropertySet settings = ApplicationData.Current.LocalSettings.Values;
+
+        private bool started;
+        private bool visible;
+        private bool active;
+        private bool pageReady;
+        private bool catalogLoaded;
+        private bool launching;
+        private bool diagnosticsOpen;
+        private int returnCount;
+        private string browserVersion = "Indisponível";
+        private string lastError;
+        private string nativeError;
+        private JsonArray serializedSystems;
+
+        public MainPage()
+        {
+            InitializeComponent();
+            var window = Window.Current;
+            window.Activated += OnWindowActivated;
+            window.VisibilityChanged += (sender, args) =>
+            {
+                visible = args.Visible;
+                UpdateInput();
+            };
+            Window.Current.CoreWindow.KeyDown += SuppressGamepadKeys;
+            SystemNavigationManager.GetForCurrentView().BackRequested += (sender, args) => args.Handled = true;
+            input.Pressed += OnInput;
+        }
+
+        public async void ActivatePage(bool returning)
+        {
+            visible = Window.Current.Visible;
+            active = true;
+            UpdateInput();
+            input.Reset();
+
+            if (returning)
+            {
+                returnCount++;
+                CloseDiagnostics();
+                ShowLastGame("De volta ao RetroHub.");
+            }
+            if (started)
+                return;
+
+            started = true;
+            await Task.WhenAll(StartBrowserAsync(), LoadCatalogAsync());
+        }
+
+        private void OnWindowActivated(object sender, WindowActivatedEventArgs args)
+        {
+            active = args.WindowActivationState != CoreWindowActivationState.Deactivated;
+            UpdateInput();
+        }
+
+        private void UpdateInput()
+        {
+            input.SetActive(visible && active);
+            if (visible && active)
+                InputAnchor.Focus(FocusState.Programmatic);
+        }
+
+        private static void SuppressGamepadKeys(CoreWindow sender, KeyEventArgs args)
+        {
+            // WinRT polling owns the controller. Block its parallel XAML key events.
+            if (args.VirtualKey >= VirtualKey.GamepadA && args.VirtualKey <= VirtualKey.GamepadRightThumbstickLeft)
+                args.Handled = true;
+        }
+
+        private async Task StartBrowserAsync()
+        {
+            try
+            {
+                var init = Browser.EnsureCoreWebView2Async().AsTask();
+                if (await Task.WhenAny(init, Task.Delay(TimeSpan.FromSeconds(15))) != init)
+                {
+                    ShowNativeError("WebView2 demorou para iniciar.", "0x800705B4");
+                    return;
+                }
+                await init;
+                var core = Browser.CoreWebView2;
+                if (core == null)
+                {
+                    ShowNativeError("WebView2 indisponível.", "0x80004005");
+                    return;
+                }
+
+                browserVersion = core.Environment.BrowserVersionString;
+                core.Settings.AreDefaultContextMenusEnabled = false;
+                core.Settings.AreDevToolsEnabled = false;
+                core.Settings.AreHostObjectsAllowed = false;
+                core.Settings.IsStatusBarEnabled = false;
+                core.NavigationStarting += (sender, args) => args.Cancel = args.Uri != Home;
+                core.FrameNavigationStarting += (sender, args) => args.Cancel = true;
+                core.NewWindowRequested += (sender, args) => args.Handled = true;
+                core.NavigationCompleted += (sender, args) =>
+                {
+                    if (!args.IsSuccess)
+                        ShowNativeError("Falha ao abrir a interface.", args.WebErrorStatus.ToString());
+                };
+                core.ProcessFailed += (sender, args) =>
+                    ShowNativeError("O processo do WebView2 falhou.", args.ProcessFailedKind.ToString());
+                core.AddWebResourceRequestedFilter(Origin + "/*", CoreWebView2WebResourceContext.All);
+                core.WebResourceRequested += ServeResource;
+                core.WebMessageReceived += OnWebMessage;
+                core.Navigate(Home);
+                await Task.Delay(TimeSpan.FromSeconds(12));
+                if (!pageReady && nativeError == null)
+                    ShowNativeError("A interface não respondeu.", "0x800705B4");
+            }
+            catch (Exception error)
+            {
+                ShowNativeError("Falha ao iniciar o WebView2.", "0x" + error.HResult.ToString("X8"));
+            }
+        }
+
+        private async Task LoadCatalogAsync()
+        {
+            try
+            {
+                await catalog.LoadAsync();
+                lastError = catalog.Issue ?? lastError;
+            }
+            catch (Exception error)
+            {
+                lastError = UsbCatalog.Describe("Falha ao acessar unidades USB", error);
+            }
+
+            var systems = new JsonArray();
+            var grouped = catalog.Games.Select((game, id) => new { game, id }).ToLookup(item => item.game.System);
+            foreach (var system in catalog.Systems)
+            {
+                var games = new JsonArray();
+                foreach (var item in grouped[system])
+                {
+                    var game = new JsonObject
+                    {
+                        ["id"] = JsonValue.CreateNumberValue(item.id),
+                        ["name"] = JsonValue.CreateStringValue(item.game.Name),
+                        ["cover"] = JsonValue.CreateBooleanValue(item.game.CoverPath != null)
+                    };
+                    games.Add(game);
+                }
+                systems.Add(new JsonObject { ["name"] = JsonValue.CreateStringValue(system.Name), ["games"] = games });
+            }
+            serializedSystems = systems;
+            catalogLoaded = true;
+            SendCatalog();
+            RefreshDiagnostics();
+        }
+
+        private async void ServeResource(CoreWebView2 sender, CoreWebView2WebResourceRequestedEventArgs args)
+        {
+            var deferral = args.GetDeferral();
+            try
+            {
+                var request = new Uri(args.Request.Uri);
+                if (request.GetLeftPart(UriPartial.Authority) != Origin || args.Request.Method != "GET")
+                {
+                    args.Response = sender.Environment.CreateWebResourceResponse(null, 403, "Forbidden", "");
+                    return;
+                }
+
+                var path = request.AbsolutePath;
+                if (path == "/index.html" || path == "/app.css" || path == "/app.js")
+                {
+                    var contentType = path == "/index.html" ? "text/html; charset=utf-8" :
+                        path == "/app.css" ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8";
+                    var web = await Package.Current.InstalledLocation.GetFolderAsync("Web");
+                    var file = await web.GetFileAsync(path.Substring(1));
+                    args.Response = sender.Environment.CreateWebResourceResponse(await file.OpenReadAsync(), 200, "OK",
+                        "Content-Type: " + contentType + "\r\nX-Content-Type-Options: nosniff");
+                    return;
+                }
+
+                if (path.StartsWith("/cover/", StringComparison.Ordinal) &&
+                    int.TryParse(path.Substring(7), NumberStyles.None, CultureInfo.InvariantCulture, out int id) &&
+                    id < catalog.Games.Count)
+                {
+                    var game = catalog.Games[id];
+                    if (game.CoverPath != null)
+                    {
+                        var stream = await catalog.ReadCoverAsync(game);
+                        args.Response = sender.Environment.CreateWebResourceResponse(stream, 200, "OK",
+                            "Content-Type: " + LibraryPaths.CoverContentType(game.CoverPath) +
+                            "\r\nX-Content-Type-Options: nosniff\r\nCache-Control: private, max-age=300");
+                        return;
+                    }
+                }
+                args.Response = sender.Environment.CreateWebResourceResponse(null, 404, "Not Found", "");
+            }
+            catch (Exception error)
+            {
+                lastError = UsbCatalog.Describe("Falha ao carregar recurso da interface", error);
+                RefreshDiagnostics();
+                args.Response = sender.Environment.CreateWebResourceResponse(null, 404, "Not Found", "");
+            }
+            finally
+            {
+                deferral.Complete();
+            }
+        }
+
+        private async void OnWebMessage(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
+        {
+            if (nativeError != null || args.Source != Home ||
+                !JsonObject.TryParse(args.WebMessageAsJson, out var message))
+                return;
+
+            switch (message.GetNamedString("type", ""))
+            {
+                case "ready":
+                    pageReady = true;
+                    NativeScreen.Visibility = Visibility.Collapsed;
+                    UpdateInput();
+                    SendCatalog();
+                    break;
+                case "launch":
+                    var id = message.GetNamedNumber("id", -1);
+                    if (id >= 0 && id < catalog.Games.Count && id == Math.Truncate(id))
+                        await LaunchAsync(catalog.Games[(int)id]);
+                    break;
+                case "last":
+                    ShowLastGame();
+                    break;
+                case "closeDiagnostics":
+                    CloseDiagnostics();
+                    break;
+            }
+        }
+
+        private void OnInput(string key)
+        {
+            if (key == "menu")
+            {
+                diagnosticsOpen = !diagnosticsOpen;
+                RefreshDiagnostics();
+            }
+            else
+            {
+                Send("input", new JsonObject { ["key"] = JsonValue.CreateStringValue(key) });
+            }
+        }
+
+        private void SendCatalog()
+        {
+            if (!pageReady || !catalogLoaded)
+                return;
+            Send("catalog", new JsonObject
+            {
+                ["systems"] = serializedSystems,
+                ["last"] = JsonValue.CreateNumberValue(FindLastGame()),
+                ["message"] = JsonValue.CreateStringValue(catalog.Games.Count == 0 ?
+                    catalog.Issue ?? lastError ?? "Nenhum jogo encontrado." :
+                    returnCount > 0 ? "De volta ao RetroHub." : "")
+            });
+        }
+
+        private int FindLastGame()
+        {
+            var key = settings.TryGetValue(LastGame, out object value) ? value as string : null;
+            return catalog.Games.FindIndex(game => string.Equals(game.Key, key, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private void ShowLastGame(string status = null)
+        {
+            var id = FindLastGame();
+            Send("select", new JsonObject
+            {
+                ["id"] = JsonValue.CreateNumberValue(id),
+                ["message"] = JsonValue.CreateStringValue(status ?? (id < 0 ? "Último jogo indisponível." : ""))
+            });
+        }
+
+        private async Task LaunchAsync(Game game)
+        {
+            if (launching || !visible || !active)
+                return;
+
+            launching = true;
+            var activation = returnCount;
+            var emulator = LaunchLink.UsesXbsx2(game) ? "XBSX2" : "RetroArch";
+            settings.TryGetValue(LastGame, out object previous);
+            var saved = false;
+            var launched = false;
+            try
+            {
+                var uri = LaunchLink.Create(catalog.Drive, game);
+                var support = await Launcher.QueryUriSupportAsync(uri, LaunchQuerySupportType.Uri);
+                if (support == LaunchQuerySupportStatus.AppNotInstalled || support == LaunchQuerySupportStatus.NotSupported)
+                {
+                    LaunchError(emulator + " indisponível para este protocolo. (" + support + ")");
+                    return;
+                }
+                if (!active || !visible)
+                    return;
+
+                settings[LastGame] = game.Key;
+                saved = true;
+                launched = await Launcher.LaunchUriAsync(uri);
+                if (!launched)
+                    LaunchError("O Xbox não conseguiu chamar o " + emulator + ". (LaunchUriAsync: false)");
+                else if (activation == returnCount)
+                    SendStatus(emulator + " chamado.");
+            }
+            catch (Exception error)
+            {
+                LaunchError(UsbCatalog.Describe("Falha ao chamar o " + emulator, error));
+            }
+            finally
+            {
+                if (saved && !launched)
+                {
+                    if (previous == null)
+                        settings.Remove(LastGame);
+                    else
+                        settings[LastGame] = previous;
+                }
+                launching = false;
+            }
+        }
+
+        private void LaunchError(string message)
+        {
+            lastError = message;
+            SendStatus(message);
+            RefreshDiagnostics();
+        }
+
+        private void SendStatus(string message) =>
+            Send("status", new JsonObject { ["message"] = JsonValue.CreateStringValue(message) });
+
+        private void CloseDiagnostics()
+        {
+            diagnosticsOpen = false;
+            RefreshDiagnostics();
+        }
+
+        private void ShowNativeError(string message, string code)
+        {
+            nativeError = message + " (" + code + ")";
+            NativeStatus.Text = nativeError;
+            NativeScreen.Visibility = Visibility.Visible;
+            Browser.Visibility = Visibility.Collapsed;
+            pageReady = false;
+            RefreshDiagnostics();
+        }
+
+        private void RefreshDiagnostics()
+        {
+            var version = Package.Current.Id.Version;
+            var details = new[]
+            {
+                "App: " + version.Major + "." + version.Minor + "." + version.Build + "." + version.Revision,
+                "WebView2: " + browserVersion,
+                "USB: " + catalog.Unit,
+                "Sistemas: " + catalog.Systems.Count,
+                "Jogos: " + catalog.Games.Count,
+                "Controle: " + (input.Connected ? "conectado" : "não encontrado"),
+                "Último erro: " + (nativeError ?? lastError ?? "nenhum")
+            };
+            if (nativeError != null)
+            {
+                NativeDetails.Text = string.Join("\n", details);
+                return;
+            }
+            Send("diagnostics", new JsonObject
+            {
+                ["open"] = JsonValue.CreateBooleanValue(diagnosticsOpen),
+                ["details"] = JsonValue.CreateStringValue(string.Join("\n", details))
+            });
+        }
+
+        private void Send(string type, JsonObject body)
+        {
+            if (!pageReady)
+                return;
+            body["type"] = JsonValue.CreateStringValue(type);
+            Browser.CoreWebView2.PostWebMessageAsJson(body.Stringify());
+        }
+    }
+}

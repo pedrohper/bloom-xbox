@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>RetroHub</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>RetroHub</h1>
+    <p id="status" role="status">Lendo o SSD…</p>
+  </header>
+  <main>
+    <aside aria-label="Sistemas">
+      <ul id="systems"></ul>
+    </aside>
+    <section id="library" aria-label="Jogos">
+      <div id="grid"></div>
+      <div id="selection">
+        <p id="game-name"></p>
+        <p id="position"></p>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <span><kbd>LB</kbd> <kbd>RB</kbd> Sistema</span>
+    <span><kbd>A</kbd> Abrir</span>
+    <span><kbd>B</kbd> Voltar</span>
+    <span><kbd>Y</kbd> Último jogo</span>
+    <span><kbd>Menu</kbd> Diagnóstico</span>
+  </footer>
+  <section id="diagnostics" aria-labelledby="diagnostic-title" hidden>
+    <div>
+      <h2 id="diagnostic-title">Diagnóstico</h2>
+      <p id="details"></p>
+      <p><kbd>B</kbd> ou <kbd>Menu</kbd> Voltar</p>
+    </div>
+  </section>
+</body>
+</html>

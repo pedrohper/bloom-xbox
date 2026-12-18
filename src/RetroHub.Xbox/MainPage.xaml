@@ -1,0 +1,22 @@
+<Page x:Class="RetroHub.Xbox.MainPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Microsoft.UI.Xaml.Controls"
+    RequiresPointer="Never"
+    Background="#121519">
+    <Grid>
+        <controls:WebView2 x:Name="Browser" IsTabStop="False" IsHitTestVisible="False" />
+        <Control x:Name="InputAnchor" IsTabStop="True" UseSystemFocusVisuals="False"
+                 HorizontalAlignment="Left" VerticalAlignment="Top" Width="1" Height="1"
+                 AutomationProperties.Name="Controle do RetroHub" />
+        <Grid x:Name="NativeScreen" Background="#121519">
+            <ScrollViewer Margin="48,30" VerticalScrollBarVisibility="Auto" IsTabStop="False">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="RetroHub" Foreground="#79E8B6" FontSize="36" FontWeight="SemiBold" />
+                    <TextBlock x:Name="NativeStatus" Text="Iniciando a interface…" FontSize="28" TextWrapping="Wrap" />
+                    <TextBlock x:Name="NativeDetails" FontSize="20" TextWrapping="Wrap" />
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Page>

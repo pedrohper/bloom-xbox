@@ -1,0 +1,89 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Xml;
+using RetroHub.Core;
+using Xunit;
+
+namespace RetroHub.Tests
+{
+    public sealed class CatalogTests
+    {
+        private const string Systems = """
+            <systemList>
+              <system><name>Ilha</name><fullname>Ilha Arcade</fullname><command>-L %HOME%\\cores\\ilha_libretro.dll</command></system>
+              <system><name>PS2</name><fullname>PlayStation 2</fullname><command>-L "%HOME%\cores\xbsx2.dll"</command></system>
+            </systemList>
+            """;
+
+        private const string Games = """
+            <gameList>
+              <game><path>../Ilha/A &amp; B's #50% + bônus, (ação) %23.iso</path><name>A &amp; B</name><thumbnail>/media/Ilha/a.png</thumbnail></game>
+              <game><path>../ilha/a &amp; b's #50% + BÔNUS, (AÇÃO) %23.iso</path><name>Duplicado</name></game>
+              <game><path>./Outro.cue</path><name>Outro</name><thumbnail>../fora.jpg</thumbnail></game>
+              <game><path>../../fora.zip</path><name>Ignorado</name></game>
+              <folder><path>./Pasta</path><name>Pasta</name></folder>
+            </gameList>
+            """;
+
+        [Fact]
+        public void ReadsTheFullLibraryOnceAndKeepsSafePaths()
+        {
+            Catalog.ReadMarker("""
+                <retropass version="1.6"><dataSources>
+                  <dataSource><relativePath>RetroPassLibrary</relativePath></dataSource>
+                  <dataSource><relativePath>Selecao</relativePath></dataSource>
+                </dataSources></retropass>
+                """);
+            var systems = Catalog.ReadSystems(Systems);
+            Assert.Equal(new[] { "Ilha Arcade", "PlayStation 2" }, systems.Select(s => s.Name));
+            Assert.Equal("ilha_libretro.dll", systems[0].Core);
+            var games = Catalog.ReadGames(systems[0], Games, out int ignored);
+            Assert.Equal(3, ignored);
+            Assert.Equal(2, games.Count);
+            Assert.Equal(@"Ilha\A & B's #50% + bônus, (ação) %23.iso", games[0].RomPath);
+            Assert.Equal(@"media\Ilha\a.png", games[0].CoverPath);
+            Assert.Equal(@"RetroPassLibrary\Outro.cue", games[1].RomPath);
+            Assert.Null(games[1].CoverPath);
+        }
+
+        [Theory]
+        [InlineData("/../externo.png")]
+        [InlineData("//servidor/pasta.png")]
+        [InlineData("C:/externo.png")]
+        [InlineData("/media/A.png:fluxo")]
+        [InlineData("/media/.. /externo.png")]
+        [InlineData("/media/NUL.png")]
+        [InlineData("/media/a.svg")]
+        public void RejectsUnsupportedCoverPaths(string path) => Assert.Null(LibraryPaths.Cover(path));
+
+        [Fact]
+        public void RejectsInvalidXmlAndUntrustedCommands()
+        {
+            Assert.Throws<InvalidDataException>(() => Catalog.ReadMarker("<retropass/>"));
+            Assert.Throws<XmlException>(() => Catalog.ReadMarker("<!DOCTYPE retropass SYSTEM 'file:///none'><retropass/>"));
+            Assert.Throws<InvalidDataException>(() => Catalog.ReadSystems(Systems.Replace("ilha_libretro.dll", "ilha.exe")));
+            Assert.Throws<InvalidDataException>(() => Catalog.ReadSystems(Systems.Replace("<name>Ilha", "<name>../Ilha")));
+        }
+
+        [Theory]
+        [InlineData(0, "retroarch", @"retroarch -L cores\ilha_libretro.dll")]
+        [InlineData(1, "xbsx2", "xbsx2.exe")]
+        public void LaunchUriPreservesQueryBoundariesAndDecodesTheRomOnce(int system, string scheme, string command)
+        {
+            var game = Catalog.ReadGames(Catalog.ReadSystems(Systems)[system], Games, out _)[0];
+            var uri = LaunchLink.Create('R', game);
+            Assert.Equal(scheme, uri.Scheme);
+            Assert.Empty(uri.Fragment);
+            foreach (var link in new[] { uri.OriginalString, uri.AbsoluteUri })
+            {
+                var parts = link.Substring(link.IndexOf('?') + 1).Split('&');
+                Assert.Equal(2, parts.Length);
+                Assert.Equal("cmd=" + command + " \"R:\\" + game.RomPath + "\"", Uri.UnescapeDataString(parts[0]));
+                Assert.Equal("launchOnExit=retrohub:", parts[1]);
+                foreach (var escaped in new[] { "%26", "%27", "%23", "%25", "%2B", "%2C", "%28", "%29", "%C3" })
+                    Assert.Contains(escaped, parts[0]);
+            }
+        }
+    }
+}

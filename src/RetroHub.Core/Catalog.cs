@@ -1,0 +1,121 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
+
+namespace RetroHub.Core
+{
+    public sealed class GameSystem
+    {
+        internal GameSystem(string folder, string name, string core)
+        {
+            Folder = folder;
+            Name = name;
+            Core = core;
+        }
+
+        public string Folder { get; }
+        public string Name { get; }
+        public string Core { get; }
+    }
+
+    public sealed class Game
+    {
+        internal Game(GameSystem system, string name, string romPath, string coverPath)
+        {
+            System = system;
+            Name = name;
+            RomPath = romPath;
+            CoverPath = coverPath;
+        }
+
+        public GameSystem System { get; }
+        public string Name { get; }
+        public string RomPath { get; }
+        public string CoverPath { get; }
+        public string Key => System.Folder + "|" + RomPath;
+    }
+
+    public static class Catalog
+    {
+        public const string LibraryFolder = "RetroPassLibrary";
+
+        private static readonly Regex CoreArgument = new Regex(
+            @"(?:^|\s)-L\s+""?(?:[^""\r\n]*[\\/])?([A-Za-z0-9_][A-Za-z0-9_.-]*\.dll)(?=[""\s]|$)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        public static void ReadMarker(string xml)
+        {
+            var sources = ReadRoot(xml, "retropass").Element("dataSources");
+            if (sources?.Element("dataSource") == null)
+                throw new InvalidDataException("RetroPass.xml sem fontes.");
+            // The configured collection has one full library. Other sources are selections.
+        }
+
+        public static IReadOnlyList<GameSystem> ReadSystems(string xml)
+        {
+            var systems = new List<GameSystem>();
+            var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var system in ReadRoot(xml, "systemList").Elements("system"))
+            {
+                var folder = Field(system, "name");
+                var core = CoreArgument.Match(Field(system, "command"));
+                if (!LibraryPaths.IsSegment(folder) || !core.Success || !folders.Add(folder))
+                    throw new InvalidDataException("Sistema inválido em es_systems.cfg.");
+
+                var name = Field(system, "fullname");
+                systems.Add(new GameSystem(folder, name.Length == 0 ? folder : name, core.Groups[1].Value));
+            }
+
+            if (systems.Count == 0)
+                throw new InvalidDataException("es_systems.cfg sem sistemas.");
+            return systems;
+        }
+
+        public static IReadOnlyList<Game> ReadGames(GameSystem system, string xml, out int ignored)
+        {
+            var games = new List<Game>();
+            var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            ignored = 0;
+            foreach (var entry in ReadRoot(xml, "gameList").Elements("game"))
+            {
+                var rom = LibraryPaths.Rom(Field(entry, "path"));
+                var name = Field(entry, "name");
+                if (rom == null || name.Length == 0 || !paths.Add(rom))
+                {
+                    ignored++;
+                    continue;
+                }
+
+                var thumbnail = Field(entry, "thumbnail");
+                var cover = LibraryPaths.Cover(thumbnail);
+                if (thumbnail.Length > 0 && cover == null)
+                    ignored++;
+                games.Add(new Game(system, name, rom, cover));
+            }
+            return games;
+        }
+
+        private static XElement ReadRoot(string text, string rootName)
+        {
+            using (var source = new StringReader(text))
+            using (var reader = XmlReader.Create(source, new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+                MaxCharactersInDocument = 24 * 1024 * 1024
+            }))
+            {
+                var root = XDocument.Load(reader).Root;
+                if (root == null || root.Name != rootName)
+                    throw new InvalidDataException("Lista inválida. Elemento esperado: " + rootName);
+                return root;
+            }
+        }
+
+        private static string Field(XElement entry, string name) =>
+            entry.Element(name)?.Value.Trim() ?? "";
+    }
+}

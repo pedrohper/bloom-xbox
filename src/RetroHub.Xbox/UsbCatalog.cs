@@ -1,0 +1,117 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Xml;
+using RetroHub.Core;
+using Windows.Storage;
+using Windows.Storage.Streams;
+
+namespace RetroHub.Xbox
+{
+    internal sealed class UsbCatalog
+    {
+        private StorageFolder library;
+        public char Drive { get; private set; }
+        public string Unit { get; private set; } = "SSD não encontrado";
+        public string Issue { get; private set; }
+        public List<GameSystem> Systems { get; } = new List<GameSystem>();
+        public List<Game> Games { get; } = new List<Game>();
+
+        public async Task LoadAsync()
+        {
+            var devices = await KnownFolders.RemovableDevices.GetFoldersAsync();
+            var foundMarker = false;
+            foreach (var device in devices)
+            {
+                try
+                {
+                    var marker = await device.TryGetItemAsync("RetroPass.xml") as StorageFile;
+                    if (marker == null)
+                        continue;
+
+                    foundMarker = true;
+                    Unit = string.IsNullOrEmpty(device.Path) ? device.Name : device.Path;
+                    Catalog.ReadMarker(await FileIO.ReadTextAsync(marker));
+                    var folder = await device.TryGetItemAsync(Catalog.LibraryFolder) as StorageFolder;
+                    if (folder == null)
+                        throw new InvalidDataException("Pasta RetroPassLibrary ausente.");
+
+                    var drivePath = Path.GetPathRoot(folder.Path);
+                    if (drivePath == null || drivePath.Length != 3 || drivePath[1] != ':')
+                        throw new InvalidDataException("A unidade do SSD não tem uma letra.");
+                    var config = await folder.GetFileAsync("es_systems.cfg");
+                    var systems = Catalog.ReadSystems(await FileIO.ReadTextAsync(config));
+
+                    library = folder;
+                    Drive = drivePath[0];
+                    Issue = null;
+                    await ReadGamesAsync(systems);
+                    return;
+                }
+                catch (Exception error)
+                {
+                    Issue = Describe("Falha ao ler o SSD", error);
+                }
+            }
+
+            if (Issue == null && !foundMarker)
+                Issue = "Conecte o SSD com RetroPass.xml na raiz.";
+        }
+
+        private async Task ReadGamesAsync(IReadOnlyList<GameSystem> systems)
+        {
+            var invalid = 0;
+            var unavailable = 0;
+            string detail = null;
+            foreach (var system in systems)
+            {
+                try
+                {
+                    var folder = await library.GetFolderAsync(system.Folder);
+                    var list = await folder.GetFileAsync("gamelist.xml");
+                    var games = Catalog.ReadGames(system, await FileIO.ReadTextAsync(list), out int ignored);
+                    invalid += ignored;
+                    Systems.Add(system);
+                    Games.AddRange(games.OrderBy(game => game.Name, StringComparer.CurrentCultureIgnoreCase));
+                }
+                catch (Exception error) when (error is IOException || error is UnauthorizedAccessException ||
+                                              error is XmlException || error is InvalidDataException)
+                {
+                    unavailable++;
+                    detail = Describe("gamelist.xml de " + system.Name, error);
+                }
+            }
+
+            if (invalid > 0)
+                Issue = invalid + " entradas ou capas ignoradas.";
+            if (unavailable > 0)
+                Issue = (Issue == null ? "" : Issue + " ") + unavailable + " listas indisponíveis. " + detail;
+        }
+
+        public async Task<IRandomAccessStream> ReadCoverAsync(Game game)
+        {
+            var parts = game.CoverPath.Split('\\');
+            var folder = library;
+            for (int i = 0; i < parts.Length - 1; i++)
+                folder = await folder.GetFolderAsync(parts[i]);
+
+            var file = await folder.GetFileAsync(parts[parts.Length - 1]);
+            var prefix = library.Path.TrimEnd('\\') + "\\";
+            if (string.IsNullOrEmpty(file.Path) || !file.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                throw new UnauthorizedAccessException("Capa fora de RetroPassLibrary.");
+            return await file.OpenReadAsync();
+        }
+
+        internal static string Describe(string context, Exception error)
+        {
+            // .NET's exception text stays useful for invalid XML/paths. Other WinRT messages
+            // can contain the full filename, so use the type and HRESULT for I/O failures.
+            var detail = error is InvalidDataException || error is XmlException
+                ? error.Message
+                : error is UnauthorizedAccessException ? "Acesso negado." : error.GetType().Name;
+            return context + ". " + detail + " (0x" + error.HResult.ToString("X8") + ")";
+        }
+    }
+}
