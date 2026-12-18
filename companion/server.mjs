@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import {join} from 'node:path';
 import {randomUUID,createHash} from 'node:crypto';
-import {shuffle,bracket,advance} from './game.mjs';
+import {shuffle,bracket,advance,entrants,deadline,expired,crown} from './game.mjs';
 const root=process.env.BLOOM_DATA,ip=process.env.BLOOM_IP,port=Number(process.env.BLOOM_PORT||8197);
 if(!root||!ip||ip!=='127.0.0.1'&&!/^192\.168\.\d{1,3}\.\d{1,3}$/.test(ip))throw Error('Configure o endereço da rede de casa.');
 const origin='http://'+ip+':'+port;
@@ -12,14 +12,23 @@ const catalog=JSON.parse(fs.readFileSync(join(root,'catalog.json')));
 const pool=catalog.filter(g=>g.players>=2),filename=join(root,'party.json');
 const round=()=>({id:randomUUID(),choices:shuffle(pool).slice(0,5),votes:{},closed:false});
 let state=fs.existsSync(filename)?JSON.parse(fs.readFileSync(filename)):{poll:round(),wins:[],teams:[]};
+// Files from before the history keep their last champion, without an invented date.
+if(!Array.isArray(state.champions))state.champions=state.t?.champion?crown([],state.t,null):[];
 const limits=new Map();
 setInterval(()=>limits.clear(),60000).unref();
+// Shared with the Xbox through /screen. Keep this shape stable.
 function snapshot(){
-  const {votes,...poll}=state.poll;
+  const {votes,endsAt,...poll}=state.poll;
+  poll.closed=expired(state.poll,Date.now());
   const tally=poll.choices.map((_,i)=>Object.values(votes).filter(n=>n===i).length);
   const ranking=new Map();
   for(const name of state.wins)ranking.set(name,(ranking.get(name)||0)+1);
   return {poll,tally,teams:state.teams,t:state.t,ranking:[...ranking].sort((a,b)=>b[1]-a[1]).slice(0,15)};
+}
+function browserState(){
+  const s=snapshot(),{endsAt}=state.poll;
+  // A duration avoids comparing the clocks of the phone and the server.
+  return {...s,remaining:endsAt&&!s.poll.closed?Math.max(0,endsAt-Date.now()):null,champions:state.champions.slice(0,10)};
 }
 http.createServer(async(req,res)=>{
  const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(obj));};
@@ -31,7 +40,7 @@ http.createServer(async(req,res)=>{
  if(!remote.startsWith(ip.slice(0,ip.lastIndexOf('.')+1))||req.headers.host!==ip+':'+port)return send(403,{});
  const path=req.url;
  if(req.method==='GET'){
-  if(path==='/state')return send(200,snapshot());
+  if(path==='/state')return send(200,browserState());
   if(path==='/screen'){
     let health=null;
     try {
@@ -55,11 +64,14 @@ http.createServer(async(req,res)=>{
   const {action,value,id,player}=JSON.parse(body);
   const draft=structuredClone(state);
   if(action==='vote'){
-   if(draft.poll.closed||id!==draft.poll.id||!Number.isInteger(value)||!draft.poll.choices[value]||!/^[a-f0-9]{32}$/.test(player))return send(409,{error:'Votação indisponível.'});
+   if(expired(draft.poll,Date.now())||id!==draft.poll.id||!Number.isInteger(value)||!draft.poll.choices[value]||!/^[a-f0-9]{32}$/.test(player))return send(409,{error:'Votação indisponível.'});
    draft.poll.votes[createHash('sha256').update(player).digest('hex')]=value;
   }else{
    if(req.headers.authorization!=='Bearer '+secret)return send(403,{error:'Use o QR do anfitrião.'});
-   if(action==='poll')draft.poll=round();
+   if(action==='poll'){
+     const endsAt=deadline(value,Date.now());
+     draft.poll={...round(),...(endsAt?{endsAt}:{})};
+   }
    else if(action==='close')draft.poll.closed=true;
    else if(action==='teams'){
      if(!Array.isArray(value)||value.length%2||value.length<4)throw Error('Use um número par de participantes, a partir de 4.');
@@ -68,12 +80,16 @@ http.createServer(async(req,res)=>{
    }else if(action==='start'){
      if(draft.t&&!draft.t.champion)throw Error('Termine o torneio atual.');
      draft.t={...bracket(value),id:randomUUID()};
+   }else if(action==='rematch'){
+     if(!draft.t||id!==draft.t.id)return send(409,{error:'Este torneio já mudou.'});
+     draft.t={...bracket(entrants(draft.t)),id:randomUUID()};
    }else if(action==='win'){
      if(!draft.t||id!==draft.t.id+':'+draft.t.results.length)return send(409,{error:'Esta partida já mudou.'});
      draft.wins.push(advance(draft.t,value));
+     if(draft.t.champion)draft.champions=crown(draft.champions,draft.t,Date.now());
    }else return send(400,{});
   }
   fs.writeFileSync(filename+'.new',JSON.stringify(draft),{mode:0o600});
-  fs.renameSync(filename+'.new',filename);state=draft;send(200,snapshot());
+  fs.renameSync(filename+'.new',filename);state=draft;send(200,browserState());
  }catch(e){send(400,{error:e.code||e instanceof SyntaxError?'Não foi possível registrar.':e.message});}
 }).listen(port,ip);

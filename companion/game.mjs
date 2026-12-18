@@ -21,3 +21,15 @@ export function advance(t, index) {
   }
   return winner;
 }
+// Everyone who plays ends up in a result, so finished tournaments from older files work too.
+export function entrants(t) {
+  if(!t?.champion)throw Error('Termine o torneio atual.');
+  return [...new Set(t.results.flatMap(r=>r.pair))];
+}
+export function deadline(seconds,now) {
+  if(seconds===undefined||seconds===null||seconds===0)return null;
+  if(!Number.isInteger(seconds)||seconds<15||seconds>3600)throw Error('Escolha um tempo entre 15 segundos e 1 hora.');
+  return now+seconds*1000;
+}
+export const expired=(poll,now)=>poll.closed||Boolean(poll.endsAt)&&now>=poll.endsAt;
+export const crown=(list,t,at)=>[{id:t.id,name:t.champion,players:t.results.length+1,at},...list].slice(0,50);

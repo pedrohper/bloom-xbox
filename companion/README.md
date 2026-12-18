@@ -12,4 +12,6 @@ Copie o índice gerado como BloomAvatars/Bloom.cfg no SSD. Guarde uma cópia do 
 
 O QR de convidado permite ver títulos, placar e votar por navegador. O QR de organização contém uma chave de controle da festa. Quem acessa o SSD ou troca de perfil pode vê-la. Evite compartilhar o índice e fotos da tela de organização. Para revogar, substitua a chave em BLOOM_DATA/host, regenere o índice e reinicie o serviço. A rede usa HTTP local. Não exponha a porta na internet.
 
+Quem organiza pode dar 1, 2 ou 5 minutos à próxima votação ou deixá-la sem tempo. O servidor encerra no prazo, mesmo após reiniciar. Revanche sorteia novas chaves com os mesmos participantes do torneio encerrado. O histórico guarda os 50 campeões mais recentes em party.json e mostra dez no navegador. /screen mantém o formato lido pelo Xbox.
+
 O monitor opcional lê health.json com checked em milissegundos, online, total e matches. Mostra uma comparação com o backup anterior e expira em dez minutos.
