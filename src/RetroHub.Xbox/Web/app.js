@@ -173,8 +173,8 @@ function chooseAvatar(key) {
     avatars.hidden = true;
     return;
   } else {
-    const next = choice + ({left:-1,right:1,up:-6,down:6}[key] ?? 0);
-    if (next >= 0 && next < options.children.length && (choice < 18) === (next < 18)) choice = next;
+    const base = choice < 18 ? 0 : 18;
+    choice = base + gridMove(choice - base, Math.min(18, options.children.length - base), 6, key);
   }
   document.querySelector("#packs").textContent = !hasPack ? "" :
     choice < 18 ? "LB　 ● Clássicos　　 ○ Novos　 RB" : "LB　 ○ Clássicos　　 ● Novos　 RB";
@@ -252,6 +252,11 @@ function toggleFavorite(game) {
   }
   cursor = Math.max(0, Math.min(cursor, shelf.length - 1));
 }
+// Preserve translation and edition labels. The full filename remains in the game grid.
+function displayTitle(name) {
+  return name.replace(/(?:\s*\((?:USA|Europe|Japan|World|US|EU|En|Fr|De|Es|It|Ja|Nl|Pt)(?:,\s*(?:USA|Europe|Japan|US|EU|En|Fr|De|Es|It|Ja|Nl|Pt))*\))+$/i, "").trim() || name;
+}
+
 function draw() {
   library.hidden = page !== 1;
   home.hidden = page === 1;
@@ -302,7 +307,7 @@ function draw() {
     caption.lastElementChild.textContent = "";
     return;
   }
-  caption.firstElementChild.textContent = current?.name ?? (page === 2 ? "Sem favoritos ainda" : "Biblioteca vazia");
+  caption.firstElementChild.textContent = current ? displayTitle(current.name) : (page === 2 ? "Sem favoritos ainda" : "Biblioteca vazia");
   caption.firstElementChild.classList.toggle("heart", favorites.includes(current));
   caption.lastElementChild.textContent = current ?
     [current.system, recent.includes(current) ? "Jogar novamente" : "", (cursor + 1) + " / " + shelf.length].filter(Boolean).join("  ·  ") :
@@ -327,6 +332,7 @@ function artwork(src) {
 }
 function setupExtras(raw) {
   subset = null;
+  delete platforms.dataset.page;
   browse.hidden = saves.hidden = true;
   let extras;
   try { extras = JSON.parse(raw); } catch { extras = null; }
@@ -368,6 +374,15 @@ function setupExtras(raw) {
   saved = [...byGame.values()];
   slot = 0;
 }
+function gridMove(index, length, width, key) {
+  const column = index % width;
+  if (key === "left" && column) return index - 1;
+  if (key === "right" && column < width - 1 && index + 1 < length) return index + 1;
+  if (key === "up" && index >= width) return index - width;
+  if (key === "down" && index - column + width < length) return Math.min(index + width, length - 1);
+  return index;
+}
+
 function openBrowse(restore = false) {
   if (!restore) { category = 1; pick = 0; sidebar = false; }
   groups[3].games = favorites;
@@ -377,6 +392,7 @@ function openBrowse(restore = false) {
 function paintBrowse() {
   const group = groups[category];
   const list = group.items ?? group.games;
+  if (!list.length) sidebar = true;
   pick = Math.max(0, Math.min(pick, list.length - 1));
   categories.replaceChildren(...groups.map((g,i) => {
     const item = label("div",g.name);
@@ -387,10 +403,28 @@ function paintBrowse() {
   }));
   const start = Math.floor(pick / 9) * 9;
   browse.querySelector("h3").textContent = group.name + (list.length ? "    ·    " + (pick + 1) + " / " + list.length : "");
+  const pageKey = category + "/" + start;
+  const reuse = platforms.dataset.page === pageKey && category !== 3;
+  if (reuse) {
+    Array.from(platforms.children).forEach((tile,i) => tile.classList.toggle("focused", !sidebar && pick === start+i));
+    return;
+  }
+  platforms.dataset.page = pageKey;
+
   platforms.replaceChildren(...list.slice(start,start+9).map((entry,i) => {
     const tile = document.createElement("article");
     tile.dataset.platform = entry.folder ?? "";
-    if (entry.logo) {
+    if (!entry.games) {
+      tile.classList.add("game-preview");
+      if (entry.cover) {
+        const img = artwork("/cover/" + entry.id + "?v=" + catalogVersion);
+        img.onerror = () => img.remove();
+        tile.append(img);
+      }
+      const meta = label("div","");
+      meta.append(label("strong",displayTitle(entry.name)),label("small",entry.system));
+      tile.append(meta);
+    } else if (entry.logo) {
       const img = artwork(entry.logo);
       img.alt = entry.name;
       img.onerror = () => img.replaceWith(label("strong",entry.name));
@@ -402,7 +436,7 @@ function paintBrowse() {
       }
       tile.append(label("strong",entry.name));
     }
-    if (entry.games) tile.append(label("small",entry.games.length + " jogos"));
+    if (entry.games) tile.append(label("small",entry.games.length.toLocaleString("pt-BR") + (entry.games.length === 1 ? " jogo" : " jogos")));
     if (!sidebar && pick === start+i) tile.classList.add("focused");
     return tile;
   }));
@@ -424,9 +458,10 @@ function browseInput(key) {
   } else if (key === "left" && pick % 3 === 0) sidebar = true;
   else if (key === "a" && list.length) return enterGames(group.items ? list[pick] : group, group.items ? 0 : pick);
   else {
-    const next = pick + ({left:-1,right:1,up:-3,down:3,lt:-9,rt:9}[key] ?? 0);
-    if (next >= 0 && next < list.length) pick = next;
-    else if (next >= list.length && list.length) pick = list.length - 1;
+    if (key === "lt" || key === "rt") {
+      const start = Math.floor(pick / 9) * 9 + (key === "lt" ? -9 : 9);
+      if (start >= 0 && start < list.length) pick = Math.min(start + pick % 9, list.length - 1);
+    } else pick = gridMove(pick, list.length, 3, key);
   }
   paintBrowse();
 }
@@ -443,11 +478,12 @@ function enterGames(group,index) {
 function openSaves() {
   saves.hidden = false;
   const count = document.querySelector("#saved-count");
-  count.textContent = snapshot ? saved.length + " jogos no servidor  ·  Índice de " + snapshot : "Índice indisponível";
+  count.textContent = snapshot ? saved.length + (saved.length === 1 ? " jogo" : " jogos") + "  ·  Atualizado em " + snapshot : "Índice indisponível";
   const rail = document.querySelector("#cartridges");
   const info = document.querySelector("#save-info");
   rail.replaceChildren();
   info.replaceChildren();
+  document.querySelector("#save-position").textContent = saved.length ? (slot + 1) + " / " + saved.length : "";
   if (!saved.length) {
     info.append(label("p",snapshot ? "Nenhum save do índice corresponde aos jogos deste SSD." : "Copie o índice Bloom.cfg para BloomAvatars no SSD."));
     return;
@@ -464,14 +500,20 @@ function openSaves() {
   const {game,history} = saved[slot];
   const [latest,...older] = history;
   if (latest.thumb) info.append(artwork(latest.thumb));
+  else if (game.cover) {
+    const cover = artwork("/cover/" + game.id + "?v=" + catalogVersion);
+    cover.className = "save-cover";
+    cover.onerror = () => cover.remove();
+    info.append(cover);
+  }
   const summary = document.createElement("div");
-  summary.append(label("strong",game.name),label("small",game.system),
+  summary.append(label("strong",displayTitle(game.name)),label("small",game.system),
     label("small",(latest.device === "xbox" ? "Xbox" : latest.device === "switch" ? "Switch" : "Servidor") + " · " + stamp(latest.date)),
     label("b","A   Abrir jogo"));
   info.append(summary);
   const previous = document.createElement("aside");
   previous.append(label("small","Capturas anteriores"));
-  if (!older.length) previous.append(label("small","Sem outras capturas"));
+  if (!older.length) return;
   for (const v of older.slice(0,2)) {
     const fig = document.createElement("figure");
     if (v.thumb) fig.append(artwork(v.thumb));
@@ -492,6 +534,7 @@ function savesInput(key) {
 }
 
 function dockInput(key) {
+  if (!["up","left","right","a","b"].includes(key)) return;
   if (key === "up" || key === "b") shortcut = -1;
   if (key === "left" || key === "right") shortcut = (shortcut + (key === "left" ? 5 : 1)) % 6;
   if (key !== "a" || shortcut !== 5) sound(key === "a" ? ({2:"user",4:"controls"}[shortcut] ?? "open") : key === "b" ? "back" : "move");
@@ -528,7 +571,7 @@ function handleInput(key) {
     return chooseAvatar(key);
   }
   if (key === "menu" || !preferences.hidden) return settingsInput(key);
-  if (shortcut >= 0 && key !== "lb" && key !== "rb") return dockInput(key);
+  if (shortcut >= 0 && key !== "y" && key !== "lb" && key !== "rb") return dockInput(key);
   if (page !== 1 && key === "down") { shortcut = 3; sound("move"); return draw(); }
   if (key === "a" && !all.length) return rescan();
   if (page !== 1 && !shelf.length && key === "a") return openBrowse();

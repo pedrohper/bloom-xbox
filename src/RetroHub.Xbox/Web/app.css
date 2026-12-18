@@ -174,9 +174,9 @@ html[data-page="1"] header:after{content:"Biblioteca";grid-area:1/2;text-align:c
 main.filtered aside{display:none}
 main.filtered{grid-template-columns:1fr;padding-inline:13vw}
 #saved-count{margin-left:2vw;color:var(--tint);font-size:1.7vw}
-#cartridges{display:flex;align-items:center;gap:1.6vw;height:42vh;padding-left:1.2vw}
-#cartridges article{display:grid;place-items:center;flex:0 0 16vw;height:16vw}
-#cartridges article:first-child{flex-basis:21vw;height:21vw}
+#cartridges{display:flex;align-items:center;gap:1.35vw;height:42vh;padding-inline:1vw}
+#cartridges article{display:grid;place-items:center;flex:0 0 12.9vw;height:12.9vw}
+#cartridges article:first-child{flex-basis:19vw;height:19vw}
 #cartridges article div{width:75%;aspect-ratio:1.58;background:repeating-linear-gradient(#aaaab1 0 5%,#9999a1 5% 9%);border-radius:8%;display:grid;place-items:center;box-shadow:0 .45vw .8vw #0004;overflow:hidden}
 #cartridges article div[data-platform="N64"]{background:#60636a;border-radius:35% 35% 6% 6%}
 #cartridges img{width:72%;height:76%;object-fit:cover;min-height:0;border-radius:.45vw;box-shadow:0 0 0 .24vw #444}
@@ -192,3 +192,14 @@ main.filtered{grid-template-columns:1fr;padding-inline:13vw}
 #platforms .series img{width:42%;height:15vh;filter:drop-shadow(0 .3vw .5vw #0005)}
 #platforms .series strong{font-size:1.52vw}
 #cartridges article div small{color:#fff;font-size:1.1vw;text-align:center}
+
+#save-info img.save-cover{width:15vw;background:transparent}
+#save-position{font-variant-numeric:tabular-nums;color:var(--tint)}
+#platforms .game-preview{display:flex;align-items:center;gap:1vw;background:var(--panel);color:var(--ink);padding:1vw}
+#platforms .game-preview img{width:38%;height:16vh;filter:none;object-fit:contain}
+#platforms .game-preview div{min-width:0}
+#platforms .game-preview strong{text-align:left;font-size:1.42vw;line-height:1.13}
+#platforms .game-preview small{position:static;color:var(--soft);font-size:1.16vw}
+@media (prefers-reduced-motion:no-preference){
+  html[data-motion="on"] #platforms article{transition:transform 125ms ease-out}
+}
