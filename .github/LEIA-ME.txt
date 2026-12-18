@@ -5,7 +5,7 @@ bloom para Xbox Series S
    o endereço mostrado pelo Dev Home e entre com as credenciais que configurou.
 3. No Device Portal, em My games & apps, escolha Add. Selecione o .appx ou
    .msix da raiz do ZIP. Adicione os pacotes de Dependencies/x64 como
-   dependências e conclua a instalação. RetroHub.cer é o certificado público
+   dependências e conclua a instalação. Bloom.cer é o certificado público
    da assinatura, caso a instalação peça para confiar no certificado.
 4. Conecte o SSD com RetroPass.xml e a pasta RetroPassLibrary na raiz.
    Abra o bloom pelo Dev Home. Use o direcional ou o analógico esquerdo,

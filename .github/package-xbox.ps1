@@ -10,14 +10,14 @@ $sdk = "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.0.22621.0\x64"
 $signTool = Join-Path $sdk 'signtool.exe'
 $makeAppx = Join-Path $sdk 'makeappx.exe'
 $unpacked = Join-Path $env:RUNNER_TEMP 'uwp-unpacked'
-$stage = Join-Path $env:RUNNER_TEMP 'RetroHub-Xbox'
+$stage = Join-Path $env:RUNNER_TEMP 'Bloom-Xbox'
 $null = New-Item -ItemType Directory -Path "$stage/Dependencies/x64" -Force
 $package = $packages[0]
 $certificate = New-SelfSignedCertificate -Type Custom -Subject 'CN=RetroHub' `
     -KeyUsage DigitalSignature -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}') `
     -CertStoreLocation 'Cert:\CurrentUser\My' -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(3)
 try {
-    $cer = "$stage/RetroHub.cer"
+    $cer = "$stage/Bloom.cer"
     $null = Export-Certificate -Cert $certificate -FilePath $cer
     $null = Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\Root'
     & $signTool sign /fd SHA256 /sha1 $certificate.Thumbprint $package.FullName
@@ -83,10 +83,10 @@ foreach ($framework in $frameworks) {
     })) { throw "Dependência ausente: $($framework.Name)." }
 }
 
-Copy-Item $package.FullName $stage
+Copy-Item $package.FullName "$stage/Bloom-Xbox-${Version}-x64$($package.Extension)"
 $dependencies | Copy-Item -Destination "$stage/Dependencies/x64"
 Copy-Item .github/LEIA-ME.txt $stage
 Write-Host "Manifesto validado: $($identity.Name) $($identity.Version) $($identity.ProcessorArchitecture)"
 Write-Host "Protocolo: $protocols. Capacidade: $capabilities. Extensões: $($types -join ', ')."
 Get-ChildItem $stage -Recurse -File | ForEach-Object { Write-Host "$($_.Name) ($($_.Length) bytes)" }
-Compress-Archive -Path "$stage/*" -DestinationPath "$env:RUNNER_TEMP/RetroHub-Xbox-$Version.zip"
+Compress-Archive -Path "$stage/*" -DestinationPath "$env:RUNNER_TEMP/Bloom-Xbox-$Version.zip"
