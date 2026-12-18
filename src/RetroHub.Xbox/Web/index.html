@@ -32,15 +32,17 @@
     </section>
   </main>
   <footer>
-    <span><kbd>B</kbd> Voltar</span>
-    <div id="dock">
-      <svg aria-label="Início" viewBox="0 0 24 24"><path d="M3 10 12 3 21 10V21H15V14H9V21H3Z"/></svg>
-      <svg aria-label="Biblioteca" viewBox="0 0 24 24"><path d="M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z"/></svg>
-      <svg aria-label="Favoritos" viewBox="0 0 24 24"><path d="M12 21 3 12C-2 5 7 0 12 7 17 0 26 5 21 12Z"/></svg>
-      <svg aria-label="Diagnóstico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 11V17M12 7V8"/></svg>
-    </div>
-    <span><kbd>X</kbd> Favorito　<kbd>A</kbd> <b>Jogar</b></span>
+    <span><kbd>View</kbd> Avatar</span>
+    <span><kbd>Menu</kbd> Diagnóstico</span>
+    <span id="back"><kbd>B</kbd> Voltar</span>
+    <span id="favorite"><kbd>X</kbd> <b>Favoritar</b></span>
+    <span id="confirm"><kbd>A</kbd> <b>Jogar</b></span>
   </footer>
+  <section id="avatars" hidden aria-label="Escolher avatar">
+    <div><h2>Escolha seu avatar</h2><div id="options"></div>
+      <p id="hint"></p><p><kbd>B</kbd> Cancelar　<kbd>A</kbd> Escolher</p>
+    </div>
+  </section>
   <section id="diagnostics" aria-labelledby="diagnostic-title" hidden>
     <div>
       <h2 id="diagnostic-title">Diagnóstico</h2>

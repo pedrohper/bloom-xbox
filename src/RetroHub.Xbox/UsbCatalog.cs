@@ -13,6 +13,7 @@ namespace RetroHub.Xbox
     internal sealed class UsbCatalog
     {
         private StorageFolder library;
+        public StorageFolder Avatars { get; private set; }
         public char Drive { get; private set; }
         public string Unit { get; private set; } = "SSD não encontrado";
         public string Issue { get; private set; }
@@ -45,6 +46,9 @@ namespace RetroHub.Xbox
                     var systems = Catalog.ReadSystems(await FileIO.ReadTextAsync(config));
 
                     library = folder;
+                    // Optional artwork must never prevent the catalog from loading.
+                    try { Avatars = await device.TryGetItemAsync("BloomAvatars") as StorageFolder; }
+                    catch (Exception) { Avatars = null; }
                     Drive = drivePath[0];
                     Issue = null;
                     await ReadGamesAsync(systems);

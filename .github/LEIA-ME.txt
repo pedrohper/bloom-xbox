@@ -17,3 +17,8 @@ bloom para Xbox Series S
 
 Use o bloom com o tipo App no Dev Home. O emulador tem configuração
 própria. Se houver uma falha, tire uma foto da tela de diagnóstico.
+
+Avatares opcionais: extraia BloomAvatars.zip na raiz do SSD. A pasta
+BloomAvatars fica ao lado de RetroPass.xml e contém 01.png até 17.png.
+Reabra o bloom. Pressione View, escolha com o direcional e confirme com A.
+O avatar é local e não altera os saves.

@@ -66,10 +66,57 @@ function move(key) {
 const home = document.querySelector("#home");
 const library = document.querySelector("main");
 const rail = document.querySelector("#rail");
-const dock = document.querySelector("#dock");
+const avatars = document.querySelector("#avatars");
+const options = document.querySelector("#options");
+const photo = document.querySelector("h1 img");
+let avatar = 0, choice = 0, hasPack = false;
+function icon(id) {
+  return id ? "/avatar/" + id : "/profile.svg";
+}
+function loadAvatar(available) {
+  hasPack = available;
+  try { avatar = Number(localStorage.getItem("avatar")); } catch { avatar = 0; }
+  if (!available || !Number.isInteger(avatar) || avatar < 0 || avatar > 17) avatar = 0;
+  photo.onerror = () => { photo.onerror = null; photo.src = icon(0); };
+  photo.src = icon(avatar);
+}
+function chooseAvatar(key) {
+  if (avatars.hidden) {
+    choice = avatar;
+    avatars.hidden = false;
+    document.querySelector("#hint").textContent = hasPack ? "" : "Para usar os 17 ícones, copie BloomAvatars para a raiz do SSD.";
+    options.replaceChildren();
+    for (let i = 0; i <= (hasPack ? 17 : 0); i++) {
+      const img = document.createElement("img");
+      img.alt = i ? "Avatar " + i : "Padrão";
+      img.onerror = () => { img.dataset.failed = "true"; };
+      img.src = icon(i);
+      options.append(img);
+    }
+  } else if (key === "b" || key === "view") {
+    avatars.hidden = true;
+    return;
+  } else if (key === "a") {
+    if (!options.children[choice].naturalWidth) {
+      document.querySelector("#hint").textContent = "Imagem indisponível. Confira a pasta no SSD.";
+      return;
+    }
+    try { localStorage.setItem("avatar", String(choice)); }
+    catch { statusLine.textContent = "Não foi possível salvar o avatar."; }
+    avatar = choice;
+    photo.src = icon(avatar);
+    avatars.hidden = true;
+    return;
+  } else {
+    const next = choice + ({left:-1,right:1,up:-6,down:6}[key] ?? 0);
+    if (next >= 0 && next < options.children.length) choice = next;
+  }
+  Array.from(options.children).forEach((img, i) => img.classList.toggle("focused", i === choice));
+}
+
 const caption = document.querySelector("#caption");
 const tabs = document.querySelectorAll("nav span");
-const action = document.querySelector("footer b");
+const action = document.querySelector("#confirm b");
 const clock = document.querySelector("time");
 function tick() {
   clock.textContent = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -77,7 +124,7 @@ function tick() {
 tick();
 setInterval(tick, 15000);
 
-let page = 0, cursor = 0, shortcut = -1;
+let page = 0, cursor = 0;
 let all = [], recent = [], favorites = [], shelf = [];
 function readKeys(name) {
   try {
@@ -87,7 +134,15 @@ function readKeys(name) {
   return [];
 }
 function saveKeys(name, list) {
-  try { localStorage.setItem(name, JSON.stringify(list.map(game => game.key))); }
+  try {
+    const keys = list.map(game => game.key);
+    if (name === "favorites") {
+      // Keep favorites that belong to a disconnected drive or an unavailable system.
+      const known = new Set(all.map(game => game.key));
+      keys.push(...readKeys(name).filter(key => !known.has(key)));
+    }
+    localStorage.setItem(name, JSON.stringify(keys));
+  }
   catch { statusLine.textContent = "Não foi possível guardar a lista neste Xbox."; }
 }
 function resume(id) {
@@ -101,11 +156,20 @@ function resume(id) {
 }
 function changePage(index) {
   page = index;
-  shortcut = -1;
   cursor = 0;
   // Seed the first visit with one title per system, without claiming it was played.
   const picks = systems.map(s => s.games[0]).filter(Boolean);
-  shelf = page === 2 ? favorites : [...new Set([...recent, ...picks, ...all.slice(0, 12)])].slice(0, Math.max(12, recent.length));
+  if (page === 2) { shelf = favorites; return; }
+  shelf = [];
+  const seen = new Set();
+  for (const game of [...recent, ...picks, ...all]) {
+    const title = game.name.replace(/\s*\((?:USA|US|Europe|Japan|PT-BR|World)\)$/i, "").trim().toLowerCase();
+    const key = game.system + "|" + title;
+    if (seen.has(key)) continue;
+    shelf.push(game);
+    seen.add(key);
+    if (shelf.length >= Math.max(12, recent.length)) break;
+  }
 }
 function toggleFavorite(game) {
   if (!game) return;
@@ -118,24 +182,32 @@ function draw() {
   library.hidden = page !== 1;
   home.hidden = page === 1;
   tabs.forEach((tab, i) => tab.classList.toggle("active", i === page));
-  Array.from(dock.children).forEach((item, i) => item.classList.toggle("active", shortcut === i));
-  action.textContent = shortcut >= 0 || (page === 1 && area === "systems") ? "Abrir" : "Jogar";
+  const browsingSystems = page === 1 && area === "systems";
+  const selected = page === 1 ? games()[gameIndex] : shelf[cursor];
+  document.querySelector("#back").hidden = page === 0;
+  document.querySelector("#favorite").hidden = !selected || browsingSystems;
+  document.querySelector("#favorite b").textContent = favorites.includes(selected) ? "Desfavoritar" : "Favoritar";
+  document.querySelector("#confirm").hidden = !selected;
+  action.textContent = browsingSystems ? "Abrir" : "Jogar";
   if (page === 1) {
     render();
     gameName.classList.toggle("heart", favorites.includes(games()[gameIndex]));
     return;
   }
   const current = shelf[cursor];
+  const visible = new Map(Array.from(rail.children, card => [card.dataset.id, card]));
   const cards = [];
   for (let offset = -3; offset <= 3; offset++) {
     const game = shelf[shelf.length >= 7 ? (cursor + offset + shelf.length) % shelf.length : cursor + offset];
     if (!game) continue;
-    const tile = makeTile(game);
+    const tile = visible.get(String(game.id)) ?? makeTile(game);
     tile.dataset.offset = offset;
-    tile.classList.toggle("focused", offset === 0 && shortcut < 0);
+    tile.classList.toggle("focused", offset === 0);
     cards.push(tile);
   }
-  rail.replaceChildren(...cards);
+  if (rail.children.length !== cards.length || cards.some((card, i) => card !== rail.children[i])) {
+    rail.replaceChildren(...cards);
+  }
   caption.firstElementChild.textContent = current?.name ?? (page === 2 ? "Sem favoritos ainda" : "Biblioteca vazia");
   caption.firstElementChild.classList.toggle("heart", favorites.includes(current));
   caption.lastElementChild.textContent = current ?
@@ -147,21 +219,14 @@ function handleInput(key) {
     if (key === "b") post("closeDiagnostics");
     return;
   }
+  if (!avatars.hidden || key === "view") return chooseAvatar(key);
   if (key === "y") return post("last");
   if (key === "lb" || key === "rb") changePage((page + (key === "lb" ? 2 : 1)) % 3);
-  else if (shortcut >= 0) {
-    if (key === "up" || key === "b") shortcut = -1;
-    if (key === "left") shortcut = (shortcut + 3) % 4;
-    if (key === "right") shortcut = (shortcut + 1) % 4;
-    if (key === "a") {
-      if (shortcut === 3) post("diagnostics");
-      else changePage(shortcut);
-    }
-  } else if (page === 1) {
+  else if (page === 1) {
     if (key === "b" && area === "systems") changePage(0);
     else if (key === "x" && area === "games") toggleFavorite(games()[gameIndex]);
     else libraryInput(key);
-  } else if (key === "down") shortcut = page;
+  }
   else if (key === "b") changePage(0);
   else if (key === "left" && shelf.length) cursor = (cursor + shelf.length - 1) % shelf.length;
   else if (key === "right" && shelf.length) cursor = (cursor + 1) % shelf.length;
@@ -172,7 +237,6 @@ function handleInput(key) {
 
 function libraryInput(key) {
   if (key === "b") area = "systems";
-  else if (key === "y") post("last");
   else if (key === "a" && area === "games") {
     const game = games()[gameIndex];
     if (game) post("launch", { id: game.id });
@@ -182,10 +246,13 @@ function libraryInput(key) {
 function makeTile(game) {
   const tile = document.createElement("article");
   tile.className = "tile";
+  tile.dataset.id = game.id;
   const art = document.createElement("div");
   art.className = "art";
   const fallback = document.createElement("span");
-  fallback.textContent = game.name;
+  fallback.textContent = "Sem capa";
+  fallback.dataset.title = game.name;
+  fallback.setAttribute("aria-hidden", "true");
   if (game.cover) {
     const image = document.createElement("img");
     image.alt = "";
@@ -196,10 +263,8 @@ function makeTile(game) {
     backdrop.className = "backdrop";
     art.append(backdrop, image);
   } else art.append(fallback);
-  const name = document.createElement("div");
-  name.className = "tile-name";
-  name.textContent = game.name;
-  tile.append(art, name);
+  tile.setAttribute("aria-label", game.name);
+  tile.append(art);
   return tile;
 }
 
@@ -247,6 +312,7 @@ window.addEventListener("keydown", event => {
 bridge.addEventListener("message", ({ data }) => {
   switch (data.type) {
     case "catalog":
+      loadAvatar(data.avatars);
       systems = data.systems;
       systemIndex = gameIndex = 0;
       area = systems[0]?.games.length ? "games" : "systems";

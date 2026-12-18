@@ -202,6 +202,18 @@ namespace RetroHub.Xbox
                     return;
                 }
 
+                if (path.StartsWith("/avatar/", StringComparison.Ordinal) && catalog.Avatars != null &&
+                    int.TryParse(path.Substring(8), NumberStyles.None, CultureInfo.InvariantCulture, out int avatar) &&
+                    avatar >= 1 && avatar <= 17)
+                {
+                    var icon = await catalog.Avatars.TryGetItemAsync(avatar.ToString("D2", CultureInfo.InvariantCulture) + ".png") as StorageFile;
+                    if (icon != null)
+                    {
+                        args.Response = sender.Environment.CreateWebResourceResponse(await icon.OpenReadAsync(), 200, "OK",
+                            "Content-Type: image/png\r\nX-Content-Type-Options: nosniff");
+                        return;
+                    }
+                }
                 if (path.StartsWith("/cover/", StringComparison.Ordinal) &&
                     int.TryParse(path.Substring(7), NumberStyles.None, CultureInfo.InvariantCulture, out int id) &&
                     id < catalog.Games.Count)
@@ -252,9 +264,6 @@ namespace RetroHub.Xbox
                 case "last":
                     ShowLastGame();
                     break;
-                case "diagnostics":
-                    OnInput("menu");
-                    break;
                 case "closeDiagnostics":
                     CloseDiagnostics();
                     break;
@@ -281,6 +290,7 @@ namespace RetroHub.Xbox
             Send("catalog", new JsonObject
             {
                 ["systems"] = serializedSystems,
+                ["avatars"] = JsonValue.CreateBooleanValue(catalog.Avatars != null),
                 ["last"] = JsonValue.CreateNumberValue(FindLastGame()),
                 ["message"] = JsonValue.CreateStringValue(catalog.Games.Count == 0 ?
                     catalog.Issue ?? lastError ?? "Nenhum jogo encontrado." :
