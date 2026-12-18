@@ -59,3 +59,8 @@ test("local medals count distinct played games and marked finishes",()=>{
  const badges=context.medals({a:{launches:40},b:{stage:"Zerado"}});
  assert.deepEqual(Array.from(badges.slice(0,2),b=>b.count),[1,1]);
 });
+test("dynamic backdrop is stable for each game and respects the palette",()=>{
+ assert.equal(context.tintFor("Mario"),context.tintFor("Mario"));
+ assert.notEqual(context.tintFor("Mario"),context.tintFor("Zelda"));
+ assert.match(context.tintFor(""),/^tone[0-5]$/);
+});

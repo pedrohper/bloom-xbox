@@ -238,3 +238,10 @@ html[data-background="Minha foto"] body{background:linear-gradient(var(--veil),v
  html[data-motion="on"] #plus:not([hidden]),html[data-motion="on"] #rest img{animation:rise .22s ease-out}
  html[data-motion="on"] header{animation:rise .38s ease-out}
 }
+html[data-tint="tone0"]{--game-tint:#398ada52}
+html[data-tint="tone1"]{--game-tint:#a27aea48}
+html[data-tint="tone2"]{--game-tint:#31bcad49}
+html[data-tint="tone3"]{--game-tint:#ee725443}
+html[data-tint="tone4"]{--game-tint:#de659547}
+html[data-tint="tone5"]{--game-tint:#e6aa3a48}
+html[data-background="Por jogo"] body{background:radial-gradient(ellipse at 15% 40%,var(--game-tint),transparent 70%),var(--canvas)}

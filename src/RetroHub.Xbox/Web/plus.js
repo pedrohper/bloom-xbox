@@ -157,7 +157,7 @@ function renderPanel() {
     foot.textContent="← →  Alterar       A  Avançar       B  Voltar";
     for(const [k,name,opts] of [
       ["accent","Destaque",["Menta","Uva","Oceano","Coral"]],
-      ["background","Fundo",["Original","16 bits","Arcade","Noite","Minha foto"]],
+      ["background","Fundo",["Original","16 bits","Arcade","Noite","Minha foto","Por jogo"]],
       ["contrast","Contraste",["Padrão","Alto"]],["size","Texto",["Padrão","Grande"]],
       ["idle","Descanso",["Desligado","2 min","5 min","10 min"]],
       ["music","Música ambiente",["Desligada","Ligada"]]
@@ -200,6 +200,8 @@ function renderPanel() {
     cycle("Avaliação",[0,1,2,3,4,5],rec.rating||0,rating=>updateRecord(g,{rating}));
     add("Controles e detalhes",()=>showPanel("details",g));
     add("Bloom Doctor",()=>showPanel("report",g),rec.issue|| (rec.failure?"Falha ao abrir":"Compatibilidade"));
+    const saveIndex=saved.findIndex(s=>s.game===g);
+    if(saveIndex>=0)add("Ver saves",()=>{closePanel();slot=saveIndex;openSaves();},stamp(saved[saveIndex].history[0].date));
     if(capture)add("Ver capturas",()=>showPanel("album",saved.find(s=>s.game===g).history.filter(h=>h.thumb)));
   } else if(kind==="details") {
     title("Detalhes",data.system);
@@ -220,7 +222,7 @@ function renderPanel() {
     title("Medalhas Bloom",profile);
     hero(icon(avatar));text(badges.filter(b=>b.count>=b.target).length+" de "+badges.length+" medalhas locais");
     text("Baseadas nas aberturas e nas suas marcações, independentes do RetroAchievements.");
-    for(const b of badges)add((b.count>=b.target?"★ ":"☆ ")+b.name,()=>showPanel("history"),Math.min(b.count,b.target)+"/"+b.target+" "+b.unit);
+    for(const b of badges)add((b.count>=b.target?"Conquistada · ":"")+b.name,()=>showPanel("history"),Math.min(b.count,b.target)+"/"+b.target+" "+b.unit);
     foot.textContent="A  Retrospectiva       B  Voltar";
   } else if(kind==="recommend"){
     const picks=suggest(all,records,favorites);
@@ -419,4 +421,9 @@ function suggest(library,book,stars) {
     if(result.length===24)break;
   }
   return result;
+}
+function tintFor(key) {
+  let hash=0;
+  for(const c of key) hash=(hash*31+c.charCodeAt(0))>>>0;
+  return "tone"+hash%6;
 }

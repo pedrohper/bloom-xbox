@@ -266,6 +266,7 @@ function draw() {
   caption.classList.toggle("tip", shortcut >= 0);
   const browsingSystems = page === 1 && area === "systems";
   const selected = page === 1 ? games()[gameIndex] : shelf[cursor];
+  root.dataset.tint=tintFor(selected?.key||"");
   document.querySelector("#jump").hidden = page !== 1 || games().length <= visibleGames;
   document.querySelector("#last").hidden = recent.length === 0 || page === 1;
   document.querySelector("#back").hidden = page === 0;
