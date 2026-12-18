@@ -6,7 +6,7 @@
     Background="#121519">
     <Grid>
         <controls:WebView2 x:Name="Browser" IsTabStop="False" IsHitTestVisible="False" />
-        <Control x:Name="InputAnchor" IsTabStop="True" UseSystemFocusVisuals="False"
+        <ContentControl x:Name="InputAnchor" IsTabStop="True" UseSystemFocusVisuals="False"
                  HorizontalAlignment="Left" VerticalAlignment="Top" Width="1" Height="1"
                  AutomationProperties.Name="Controle do RetroHub" />
         <Grid x:Name="NativeScreen" Background="#121519">
