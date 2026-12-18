@@ -189,9 +189,9 @@ namespace RetroHub.Xbox
 
                 var path = request.AbsolutePath;
                 if (path == "/index.html" || path == "/app.css" || path == "/app.js" ||
-                    path == "/bloom.svg" || path == "/fredoka.woff2" || path == "/nunito.woff2")
+                    path == "/profile.svg" || path == "/fredoka.woff2" || path == "/nunito.woff2")
                 {
-                    var contentType = path == "/bloom.svg" ? "image/svg+xml" :
+                    var contentType = path == "/profile.svg" ? "image/svg+xml" :
                         path.EndsWith(".woff2", StringComparison.Ordinal) ? "font/woff2" :
                         path == "/index.html" ? "text/html; charset=utf-8" :
                         path == "/app.css" ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8";
