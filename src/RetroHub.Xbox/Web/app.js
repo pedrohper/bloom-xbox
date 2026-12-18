@@ -83,8 +83,13 @@ function applyPrefs() {
   rows.forEach((item, i) => item.classList.toggle("focused", i === row));
 }
 applyPrefs();
+let lastMove = -Infinity;
 function sound(name) {
-  if (prefs.sound) post("sound", { name });
+  if (!prefs.sound) return;
+  const now = performance.now();
+  if (name === "move" && now - lastMove < 160) return;
+  lastMove = now;
+  post("sound", { name });
 }
 function notify(text, persistent = false) {
   clearTimeout(statusTimer);
@@ -449,8 +454,8 @@ function paintBrowse() {
 function browseInput(key) {
   const group = groups[category];
   const list = group.items ?? group.games;
-  sound(key === "b" ? "back" : key === "a" ? "open" : "move");
-  if (key === "b") { browse.hidden = true; return draw(); }
+  const before = [category,pick,sidebar].join("/");
+  if (key === "b") { sound("back"); browse.hidden = true; return draw(); }
   if (sidebar) {
     if (key === "up" || key === "down") {
       category = (category + (key === "up" ? groups.length - 1 : 1)) % groups.length;
@@ -467,10 +472,12 @@ function browseInput(key) {
       if (start >= 0 && start < list.length) pick = Math.min(start + pick % 9, list.length - 1);
     } else pick = gridMove(pick, list.length, 3, key);
   }
+  if (before !== [category,pick,sidebar].join("/")) sound(key==="a"?"open":"move");
   paintBrowse();
 }
 function enterGames(group,index) {
   if (!group.games.length) return;
+  sound("open");
   browse.hidden = true;
   subset = group.index == null ? group.games : null;
   if (!subset) systemIndex = group.index;
@@ -541,7 +548,7 @@ function dockInput(key) {
   if (!["up","left","right","a","b"].includes(key)) return;
   if (key === "up" || key === "b") shortcut = -1;
   if (key === "left" || key === "right") shortcut = (shortcut + (key === "left" ? 5 : 1)) % 6;
-  if (key !== "a" || shortcut !== 5) sound(key === "a" ? ({2:"user",4:"controls"}[shortcut] ?? "open") : key === "b" ? "back" : "move");
+  sound(key === "a" ? ({2:"user",4:"controls"}[shortcut] ?? "open") : key === "b" ? "back" : "move");
   if (key === "a") {
     switch (shortcut) {
       case 0: openSaves(); break;
@@ -571,11 +578,15 @@ function handleInput(key) {
   if (avatars.hidden && preferences.hidden) {
     if (key === "menu") return showPanel("center");
     if (key === "view" && shortcut < 0 && currentGame() && (page !== 1 || area === "games")) return openCard(currentGame());
-    if (key === "up" && shortcut < 0 && page !== 1) return showPanel("profiles");
+    if (key === "up" && shortcut < 0 && page !== 1) { sound("user"); return showPanel("profiles"); }
   }
   if (!avatars.hidden || key === "view" && preferences.hidden) {
-    sound(key === "view" && avatars.hidden ? "user" : key === "b" ? "back" : key === "a" ? "open" : "move");
-    return chooseAvatar(key);
+    const wasHidden=avatars.hidden, oldChoice=choice;
+    chooseAvatar(key);
+    if (wasHidden) sound("user");
+    else if (avatars.hidden) sound(key==="a"?"open":"back");
+    else if (oldChoice!==choice) sound(key==="lb"||key==="rb"?"tab":"move");
+    return;
   }
   if (key === "menu" || !preferences.hidden) return settingsInput(key);
   if (shortcut >= 0 && key !== "y" && key !== "lb" && key !== "rb") return dockInput(key);
@@ -584,11 +595,11 @@ function handleInput(key) {
   if (page !== 1 && !shelf.length && key === "a") return openBrowse();
   const before = [page, cursor, area, gameIndex, systemIndex].join("/");
   if (key === "a" && (page === 1 ? games().length : shelf.length)) sound("open");
-  if (key === "b") sound("back");
+  if (key === "b" && page !== 0) sound("back");
   if (key === "x" && (page === 1 ? area === "games" && games().length : shelf.length)) sound("star");
   if (key === "y") {
-    sound("tab");
     if (!recent.length) return notify("Sem recentes neste perfil.");
+    if (currentGame()!==recent[0]) sound("move");
     resume(recent[0].id);
     return draw();
   }

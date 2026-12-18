@@ -64,3 +64,12 @@ test("dynamic backdrop is stable for each game and respects the palette",()=>{
  assert.notEqual(context.tintFor("Mario"),context.tintFor("Zelda"));
  assert.match(context.tintFor(""),/^tone[0-5]$/);
 });
+test("panel cues follow actual transitions and ignore blocked input",()=>{
+ const cues=[];
+ const send=key=>vm.runInContext('panelInput("'+key+'")',ctx);
+ const ctx=vm.createContext({document:stub,window:{chrome:{webview:stub},addEventListener:stub},setInterval:stub,localStorage:stub,matchMedia:stub,record:n=>cues.push(n)});
+ for(const f of ["plus.js","app.js"])vm.runInContext(fs.readFileSync(path.join(__dirname,"../../src/RetroHub.Xbox/Web",f),"utf8"),ctx);
+ vm.runInContext('sound=record;renderPanel=()=>{};trail=[{kind:"personal",index:0,width:1,size:6,actions:[{action:()=>{}},{action:()=>showPanel("album",[])}]}]',ctx);
+ send("up");send("x");send("a");send("down");send("down");send("a");
+ assert.deepEqual(cues,["move","album"]);
+});

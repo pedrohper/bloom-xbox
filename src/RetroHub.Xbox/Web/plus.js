@@ -346,6 +346,7 @@ function renderPanel() {
 }
 function panelInput(key) {
   const s=trail.at(-1);
+  const previous=s.index;
   if(key==="b") {sound("back");return popPanel();}
   if(key==="menu")return closePanel();
   if(s.kind==="keyboard"){
@@ -358,11 +359,15 @@ function panelInput(key) {
   }
   const item=s.actions[s.index];
   if(item && (key==="a" || (item.action.length && ["left","right"].includes(key)))) {
-    sound("open");return item.action(key==="left"?-1:1);
+    item.action(key==="left"?-1:1);
+    const next=trail.at(-1);
+    if(next && next!==s) sound(next.kind==="album"?"album":next.kind==="profiles"?"user":"open");
+    return;
   }
   if(s.actions.length && ["lt","rt"].includes(key))s.index=Math.max(0,Math.min(s.actions.length-1,s.index+(key==="lt"?-s.size:s.size)));
   else s.index=gridMove(s.index,s.actions.length,s.width,key);
-  sound("move");renderPanel();
+  if(s.index!==previous)sound("move");
+  renderPanel();
 }
 function ambient() {
   post("ambient",{enabled:styles.music==="Ligada",wallpaper:styles.background==="Minha foto"});

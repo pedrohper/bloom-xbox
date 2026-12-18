@@ -64,11 +64,11 @@ namespace RetroHub.Xbox
                 }
             }
             catch (Exception) { music = null; }
-            foreach (var name in new[] { "move", "open", "back", "star", "tab", "settings", "controls", "user" })
+            foreach (var name in new[] { "album", "settings", "controls", "user" })
             {
                 try
                 {
-                    var file = await catalog.Avatars.TryGetItemAsync(name + ".wav") as StorageFile;
+                    var file = await catalog.Avatars.TryGetItemAsync("switch-" + name + ".wav") as StorageFile;
                     if (file != null) soundPack[name] = file;
                 }
                 catch (Exception) { /* The built-in cues remain available. */ }
@@ -77,7 +77,7 @@ namespace RetroHub.Xbox
 
         private void PlayCue(string name)
         {
-            if (!active || !visible || !(name == "move" || name == "open" || name == "back" || name == "star" || name == "tab" || name == "settings" || name == "controls" || name == "user"))
+            if (!active || !visible || !(name == "move" || name == "open" || name == "back" || name == "star" || name == "tab" || name == "settings" || name == "controls" || name == "album" || name == "user"))
                 return;
             try
             {
@@ -85,7 +85,7 @@ namespace RetroHub.Xbox
                 {
                     player = new MediaPlayer { AutoPlay = false, Volume = 0.65 };
                     player.CommandManager.IsEnabled = false;
-                    var fallback = name == "settings" || name == "controls" || name == "user" ? "open" : name;
+                    var fallback = name == "settings" || name == "controls" || name == "album" || name == "user" ? "open" : name;
                     player.Source = soundPack.TryGetValue(name, out var file)
                         ? MediaSource.CreateFromStorageFile(file)
                         : MediaSource.CreateFromUri(new Uri("ms-appx:///Web/" + fallback + ".wav"));
