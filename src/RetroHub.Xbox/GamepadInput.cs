@@ -59,6 +59,21 @@ namespace RetroHub.Xbox
                 return;
 
             var reading = controller.GetCurrentReading();
+            // Only hand over a neutral controller, so a held button cannot fire twice.
+            if (!waitForRelease && reading.Buttons == GamepadButtons.None && ReadDirection(reading) == null)
+            {
+                foreach (var pad in pads)
+                {
+                    if (pad == controller) continue;
+                    var other = pad.GetCurrentReading();
+                    if (other.Buttons == GamepadButtons.None && ReadDirection(other) == null) continue;
+                    controller = pad;
+                    reading = other;
+                    previous = GamepadButtons.None;
+                    direction = null;
+                    break;
+                }
+            }
             var nextDirection = ReadDirection(reading);
             if (waitForRelease)
             {
@@ -87,6 +102,8 @@ namespace RetroHub.Xbox
 
         private string ReadDirection(GamepadReading reading)
         {
+            if (reading.LeftTrigger > 0.65) return "lt";
+            if (reading.RightTrigger > 0.65) return "rt";
             var buttons = reading.Buttons;
             if ((buttons & GamepadButtons.DPadUp) != 0) return "up";
             if ((buttons & GamepadButtons.DPadDown) != 0) return "down";

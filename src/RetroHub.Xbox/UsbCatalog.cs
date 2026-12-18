@@ -22,6 +22,11 @@ namespace RetroHub.Xbox
 
         public async Task LoadAsync()
         {
+            Systems.Clear();
+            Games.Clear();
+            Issue = null;
+            Avatars = null;
+            Unit = "SSD não encontrado";
             var devices = await KnownFolders.RemovableDevices.GetFoldersAsync();
             var foundMarker = false;
             foreach (var device in devices)

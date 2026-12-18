@@ -8,6 +8,8 @@ using RetroHub.Core;
 using Windows.ApplicationModel;
 using Windows.Data.Json;
 using Windows.Storage;
+using Windows.Media.Core;
+using Windows.Media.Playback;
 using Windows.System;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
@@ -36,6 +38,28 @@ namespace RetroHub.Xbox
         private string lastError;
         private string nativeError;
         private JsonArray serializedSystems;
+        private readonly Dictionary<string, MediaPlayer> cues = new Dictionary<string, MediaPlayer>();
+        private bool rendererRetried;
+
+        private void PlayCue(string name)
+        {
+            if (!active || !visible || !(name == "move" || name == "open" || name == "back" || name == "star" || name == "tab"))
+                return;
+            try
+            {
+                if (!cues.TryGetValue(name, out var player))
+                {
+                    player = new MediaPlayer { AutoPlay = false, Volume = 0.65 };
+                    player.CommandManager.IsEnabled = false;
+                    player.Source = MediaSource.CreateFromUri(new Uri("ms-appx:///Web/" + name + ".wav"));
+                    cues.Add(name, player);
+                }
+                else
+                    player.PlaybackSession.Position = TimeSpan.Zero;
+                player.Play();
+            }
+            catch (Exception error) { lastError = UsbCatalog.Describe("Som indisponível", error); }
+        }
 
         public MainPage()
         {
@@ -83,6 +107,8 @@ namespace RetroHub.Xbox
             input.SetActive(visible && active);
             if (visible && active)
                 InputAnchor.Focus(FocusState.Programmatic);
+            else
+                foreach (var cue in cues.Values) cue.Pause();
         }
 
         private static void SuppressGamepadKeys(CoreWindow sender, KeyEventArgs args)
@@ -124,7 +150,19 @@ namespace RetroHub.Xbox
                         ShowNativeError("Falha ao abrir a interface.", args.WebErrorStatus.ToString());
                 };
                 core.ProcessFailed += (sender, args) =>
-                    ShowNativeError("O processo do WebView2 falhou.", args.ProcessFailedKind.ToString());
+                {
+                    var kind = args.ProcessFailedKind;
+                    lastError = "WebView2: " + kind;
+                    if (kind == CoreWebView2ProcessFailedKind.RenderProcessExited && !rendererRetried)
+                    {
+                        rendererRetried = true;
+                        pageReady = false;
+                        core.Reload();
+                    }
+                    else if (kind == CoreWebView2ProcessFailedKind.BrowserProcessExited ||
+                             kind == CoreWebView2ProcessFailedKind.RenderProcessExited)
+                        ShowNativeError("O processo do WebView2 falhou.", kind.ToString());
+                };
                 core.AddWebResourceRequestedFilter(Origin + "/*", CoreWebView2WebResourceContext.All);
                 core.WebResourceRequested += ServeResource;
                 core.WebMessageReceived += OnWebMessage;
@@ -244,19 +282,35 @@ namespace RetroHub.Xbox
 
         private async void OnWebMessage(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
         {
-            if (nativeError != null || args.Source != Home ||
+            if (args.Source != Home ||
                 !JsonObject.TryParse(args.WebMessageAsJson, out var message))
                 return;
 
             switch (message.GetNamedString("type", ""))
             {
                 case "ready":
+                    nativeError = null;
+                    Browser.Visibility = Visibility.Visible;
                     pageReady = true;
                     NativeScreen.Visibility = Visibility.Collapsed;
                     UpdateInput();
                     SendCatalog();
                     break;
+                case "sound":
+                    PlayCue(message.GetNamedString("name", ""));
+                    break;
+                case "rescan":
+                    if (!catalogLoaded || launching) break;
+                    catalogLoaded = false;
+                    lastError = null;
+                    await LoadCatalogAsync();
+                    break;
+                case "diagnostics":
+                    diagnosticsOpen = true;
+                    RefreshDiagnostics();
+                    break;
                 case "launch":
+                    if (!catalogLoaded) break;
                     var id = message.GetNamedNumber("id", -1);
                     if (id >= 0 && id < catalog.Games.Count && id == Math.Truncate(id))
                         await LaunchAsync(catalog.Games[(int)id]);
@@ -272,7 +326,7 @@ namespace RetroHub.Xbox
 
         private void OnInput(string key)
         {
-            if (key == "menu")
+            if (key == "menu" && (!pageReady || diagnosticsOpen))
             {
                 diagnosticsOpen = !diagnosticsOpen;
                 RefreshDiagnostics();
@@ -294,7 +348,7 @@ namespace RetroHub.Xbox
                 ["last"] = JsonValue.CreateNumberValue(FindLastGame()),
                 ["message"] = JsonValue.CreateStringValue(catalog.Games.Count == 0 ?
                     catalog.Issue ?? lastError ?? "Nenhum jogo encontrado." :
-                    returnCount > 0 ? "De volta ao bloom." : "")
+                    catalog.Issue ?? (returnCount > 0 ? "De volta ao bloom." : ""))
             });
         }
 
@@ -320,7 +374,7 @@ namespace RetroHub.Xbox
                 return;
 
             launching = true;
-            var activation = returnCount;
+            SendStatus("Abrindo " + game.Name + "…");
             var emulator = LaunchLink.UsesXbsx2(game) ? "XBSX2" : "RetroArch";
             settings.TryGetValue(LastGame, out object previous);
             var saved = false;
@@ -342,8 +396,8 @@ namespace RetroHub.Xbox
                 launched = await Launcher.LaunchUriAsync(uri);
                 if (!launched)
                     LaunchError("O Xbox não conseguiu chamar o " + emulator + ". (LaunchUriAsync: false)");
-                else if (activation == returnCount)
-                    SendStatus(emulator + " chamado.");
+                else
+                    Send("launched", new JsonObject { ["id"] = JsonValue.CreateNumberValue(catalog.Games.IndexOf(game)) });
             }
             catch (Exception error)
             {

@@ -16,12 +16,12 @@
   </header>
   <p id="status" role="status">Lendo o SSD…</p>
   <section id="home">
-    <div id="rail"></div>
-    <div id="caption" aria-live="polite"><strong></strong><small></small></div>
+    <div id="rail"></div><div id="empty" hidden></div>
+    <div id="caption" hidden aria-live="polite"><strong></strong><small></small></div>
   </section>
   <main>
     <aside aria-label="Sistemas">
-      <ul id="systems"></ul>
+      <ul id="systems"></ul><p id="system-count"></p>
     </aside>
     <section id="library" aria-label="Jogos">
       <div id="grid"></div>
@@ -33,11 +33,27 @@
   </main>
   <footer>
     <span><kbd>View</kbd> Avatar</span>
-    <span><kbd>Menu</kbd> Diagnóstico</span>
+    <span><kbd>Menu</kbd> Ajustes</span>
+    <span id="jump"><kbd>LT</kbd> <kbd>RT</kbd> Página</span>
+    <span id="last"><kbd>Y</kbd> Último</span>
     <span id="back"><kbd>B</kbd> Voltar</span>
     <span id="favorite"><kbd>X</kbd> <b>Favoritar</b></span>
     <span id="confirm"><kbd>A</kbd> <b>Jogar</b></span>
   </footer>
+  <section id="preferences" hidden aria-label="Ajustes">
+    <div>
+      <h2>Ajustes</h2>
+      <ul>
+        <li>Tema <b></b></li>
+        <li>Sons da interface <b></b></li>
+        <li>Animações <b></b></li>
+        <li>Escolher avatar <b>›</b></li>
+        <li>Reler SSD <b>›</b></li>
+        <li>Diagnóstico <b>›</b></li>
+      </ul>
+      <p><kbd>B</kbd> Voltar　<kbd>A</kbd> Confirmar</p>
+    </div>
+  </section>
   <section id="avatars" hidden aria-label="Escolher avatar">
     <div><h2>Escolha seu avatar</h2><div id="options"></div>
       <p id="hint"></p><p><kbd>B</kbd> Cancelar　<kbd>A</kbd> Escolher</p>

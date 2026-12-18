@@ -5,11 +5,11 @@ bloom para Xbox Series S
    o endereço mostrado pelo Dev Home e entre com as credenciais que configurou.
 3. No Device Portal, em My games & apps, escolha Add. Selecione o .appx ou
    .msix da raiz do ZIP. Adicione os pacotes de Dependencies/x64 como
-   dependências e conclua a instalação. bloom.cer é o certificado público
+   dependências e conclua a instalação. RetroHub.cer é o certificado público
    da assinatura, caso a instalação peça para confiar no certificado.
 4. Conecte o SSD com RetroPass.xml e a pasta RetroPassLibrary na raiz.
    Abra o bloom pelo Dev Home. Use o direcional ou o analógico esquerdo,
-   LB/RB para trocar de aba, X para favoritar, Y para o último jogo, A para abrir e Menu para o diagnóstico.
+   LB/RB para trocar de aba, X para favoritar, Y para o último jogo, A para abrir. LT e RT mudam de página na Biblioteca. Menu abre Ajustes (tema, sons, animações, avatar, releitura do SSD e diagnóstico).
 5. Abra um jogo com o RetroArch (ou XBSX2 no caso de PS2) já instalado.
    Use a opção de sair do emulador para testar o retorno ao bloom.
 6. Para atualizar, instale o pacote de versão maior sobre a versão existente
@@ -18,7 +18,7 @@ bloom para Xbox Series S
 Use o bloom com o tipo App no Dev Home. O emulador tem configuração
 própria. Se houver uma falha, tire uma foto da tela de diagnóstico.
 
-Avatares opcionais: extraia BloomAvatars.zip na raiz do SSD. A pasta
+Avatares opcionais: extraia o arquivo separado BloomAvatars.zip na raiz do SSD. A pasta
 BloomAvatars fica ao lado de RetroPass.xml e contém 01.png até 17.png.
 Reabra o bloom. Pressione View, escolha com o direcional e confirme com A.
 O avatar é local e não altera os saves.

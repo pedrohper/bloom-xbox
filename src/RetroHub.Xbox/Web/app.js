@@ -63,6 +63,68 @@ function move(key) {
   }
 }
 
+const preferences = document.querySelector("#preferences");
+const rows = Array.from(preferences.querySelectorAll("li"));
+const root = document.documentElement;
+let row = 0, ready = false, statusTimer, catalogVersion = 0;
+const prefs = { theme: "dark", sound: true, motion: !matchMedia("(prefers-reduced-motion: reduce)").matches };
+try {
+  const saved = JSON.parse(localStorage.getItem("bloom-settings"));
+  if (saved?.theme === "light") prefs.theme = "light";
+  for (const key of ["sound", "motion"]) if (typeof saved?.[key] === "boolean") prefs[key] = saved[key];
+} catch { /* Defaults remain available when storage is disabled. */ }
+function applyPrefs() {
+  root.dataset.theme = prefs.theme;
+  root.dataset.motion = prefs.motion ? "on" : "off";
+  rows[0].lastElementChild.textContent = prefs.theme === "dark" ? "Escuro" : "Claro";
+  rows[1].lastElementChild.textContent = prefs.sound ? "Ativados" : "Desativados";
+  rows[2].lastElementChild.textContent = prefs.motion ? "Ativadas" : "Reduzidas";
+  rows.forEach((item, i) => item.classList.toggle("focused", i === row));
+}
+applyPrefs();
+function sound(name) {
+  if (prefs.sound) post("sound", { name });
+}
+function notify(text, persistent = false) {
+  clearTimeout(statusTimer);
+  statusLine.textContent = text;
+  if (!persistent && text) statusTimer = setTimeout(() => { statusLine.textContent = ""; }, 4100);
+}
+function rescan() {
+  ready = false;
+  notify("Lendo o SSD…", true);
+  post("rescan");
+}
+function settingsInput(key) {
+  if (preferences.hidden) {
+    preferences.hidden = false;
+    row = 0;
+    sound("open");
+  } else if (key === "menu" || key === "b") {
+    preferences.hidden = true;
+    sound("back");
+    return;
+  } else if (key === "up" || key === "down") {
+    row = (row + (key === "up" ? rows.length - 1 : 1)) % rows.length;
+    sound("move");
+  } else if (key === "a" || ((key === "left" || key === "right") && row < 3)) {
+    if (row === 0) prefs.theme = prefs.theme === "dark" ? "light" : "dark";
+    if (row === 1) prefs.sound = !prefs.sound;
+    if (row === 2) prefs.motion = !prefs.motion;
+    sound("open");
+    if (row >= 3) {
+      preferences.hidden = true;
+      if (row === 3) chooseAvatar("view");
+      if (row === 4) rescan();
+      if (row === 5) post("diagnostics");
+      return;
+    }
+    try { localStorage.setItem("bloom-settings", JSON.stringify(prefs)); }
+    catch { notify("Ajustes válidos só nesta sessão."); }
+  }
+  applyPrefs();
+}
+
 const home = document.querySelector("#home");
 const library = document.querySelector("main");
 const rail = document.querySelector("#rail");
@@ -125,6 +187,7 @@ tick();
 setInterval(tick, 15000);
 
 let page = 0, cursor = 0;
+const positions = [0, 0, 0];
 let all = [], recent = [], favorites = [], shelf = [];
 function readKeys(name) {
   try {
@@ -136,12 +199,12 @@ function readKeys(name) {
 function saveKeys(name, list) {
   try {
     const keys = list.map(game => game.key);
-    if (name === "favorites") {
+    if (name === "favorites" || name === "recent") {
       // Keep favorites that belong to a disconnected drive or an unavailable system.
       const known = new Set(all.map(game => game.key));
       keys.push(...readKeys(name).filter(key => !known.has(key)));
     }
-    localStorage.setItem(name, JSON.stringify(keys));
+    localStorage.setItem(name, JSON.stringify(name === "recent" ? keys.slice(0, 40) : keys));
   }
   catch { statusLine.textContent = "Não foi possível guardar a lista neste Xbox."; }
 }
@@ -153,16 +216,19 @@ function resume(id) {
     selectGame(id);
   }
   changePage(0);
+  cursor = 0;
 }
 function changePage(index) {
+  positions[page] = cursor;
   page = index;
-  cursor = 0;
+  cursor = positions[page];
+  root.dataset.page = String(page);
   // Seed the first visit with one title per system, without claiming it was played.
-  const picks = systems.map(s => s.games[0]).filter(Boolean);
-  if (page === 2) { shelf = favorites; return; }
+  const picks = systems.map(s => s.games.find(g => g.cover) ?? s.games[0]).filter(Boolean);
+  if (page === 2) { shelf = favorites; cursor = Math.max(0, Math.min(cursor, shelf.length - 1)); return; }
   shelf = [];
   const seen = new Set();
-  for (const game of [...recent, ...picks, ...all]) {
+  for (const game of [...recent, ...favorites, ...picks, ...all]) {
     const title = game.name.replace(/\s*\((?:USA|US|Europe|Japan|PT-BR|World)\)$/i, "").trim().toLowerCase();
     const key = game.system + "|" + title;
     if (seen.has(key)) continue;
@@ -184,43 +250,63 @@ function draw() {
   tabs.forEach((tab, i) => tab.classList.toggle("active", i === page));
   const browsingSystems = page === 1 && area === "systems";
   const selected = page === 1 ? games()[gameIndex] : shelf[cursor];
+  document.querySelector("#jump").hidden = page !== 1 || games().length <= visibleGames;
+  document.querySelector("#last").hidden = recent.length === 0 || page === 1;
   document.querySelector("#back").hidden = page === 0;
   document.querySelector("#favorite").hidden = !selected || browsingSystems;
   document.querySelector("#favorite b").textContent = favorites.includes(selected) ? "Desfavoritar" : "Favoritar";
-  document.querySelector("#confirm").hidden = !selected;
-  action.textContent = browsingSystems ? "Abrir" : "Jogar";
+  document.querySelector("#confirm").hidden = !selected && all.length > 0;
+  action.textContent = !all.length ? "Reler SSD" : browsingSystems ? "Abrir" : "Jogar";
   if (page === 1) {
     render();
     gameName.classList.toggle("heart", favorites.includes(games()[gameIndex]));
     return;
   }
+  cursor = Math.max(0, Math.min(cursor, shelf.length - 1));
   const current = shelf[cursor];
+  caption.hidden = false;
+  const empty = document.querySelector("#empty");
+  empty.hidden = !!current;
+  empty.textContent = page === 2 ? "" : "SSD";
+  empty.classList.toggle("heart", page === 2);
   const visible = new Map(Array.from(rail.children, card => [card.dataset.id, card]));
   const cards = [];
   for (let offset = -3; offset <= 3; offset++) {
     const game = shelf[shelf.length >= 7 ? (cursor + offset + shelf.length) % shelf.length : cursor + offset];
     if (!game) continue;
-    const tile = visible.get(String(game.id)) ?? makeTile(game);
+    const prior = visible.get(String(game.id));
+    const tile = prior && Math.abs(Number(prior.dataset.offset) - offset) <= 1 ? prior : makeTile(game);
     tile.dataset.offset = offset;
     tile.classList.toggle("focused", offset === 0);
     cards.push(tile);
   }
-  if (rail.children.length !== cards.length || cards.some((card, i) => card !== rail.children[i])) {
-    rail.replaceChildren(...cards);
+  if (rail.children.length !== cards.length || cards.some(card => !card.isConnected)) {
+    for (const card of visible.values()) if (!cards.includes(card)) card.remove();
+    for (const card of cards) if (!card.isConnected) rail.append(card);
   }
   caption.firstElementChild.textContent = current?.name ?? (page === 2 ? "Sem favoritos ainda" : "Biblioteca vazia");
   caption.firstElementChild.classList.toggle("heart", favorites.includes(current));
   caption.lastElementChild.textContent = current ?
     [current.system, recent.includes(current) ? "Jogar novamente" : "", (cursor + 1) + " / " + shelf.length].filter(Boolean).join("  ·  ") :
-    page === 2 ? "Pressione X em um jogo para guardar aqui." : "Conecte o SSD e reabra o bloom.";
+    page === 2 ? "Pressione X em um jogo para guardar aqui." : "Conecte o SSD e pressione A para procurar os jogos.";
 }
 function handleInput(key) {
   if (!diagnostics.hidden) {
     if (key === "b") post("closeDiagnostics");
     return;
   }
-  if (!avatars.hidden || key === "view") return chooseAvatar(key);
-  if (key === "y") return post("last");
+  if (!ready) return;
+  if (!avatars.hidden || key === "view" && preferences.hidden) {
+    sound(key === "b" ? "back" : key === "a" ? "open" : "move");
+    return chooseAvatar(key);
+  }
+  if (key === "menu" || !preferences.hidden) return settingsInput(key);
+  if (key === "a" && !all.length) return rescan();
+  const before = [page, cursor, area, gameIndex, systemIndex].join("/");
+  if (key === "a" && (page === 1 ? games().length : shelf.length)) sound("open");
+  if (key === "b") sound("back");
+  if (key === "x" && (page === 1 ? area === "games" && games().length : shelf.length)) sound("star");
+  if (key === "y") { sound("tab"); return post("last"); }
   if (key === "lb" || key === "rb") changePage((page + (key === "lb" ? 2 : 1)) % 3);
   else if (page === 1) {
     if (key === "b" && area === "systems") changePage(0);
@@ -232,10 +318,21 @@ function handleInput(key) {
   else if (key === "right" && shelf.length) cursor = (cursor + 1) % shelf.length;
   else if (key === "x") toggleFavorite(shelf[cursor]);
   else if (key === "a" && shelf[cursor]) post("launch", { id: shelf[cursor].id });
+  if (before !== [page, cursor, area, gameIndex, systemIndex].join("/") && key !== "a" && key !== "b") {
+    sound(key === "lb" || key === "rb" ? "tab" : "move");
+  }
   draw();
 }
 
 function libraryInput(key) {
+  if (key === "lt" || key === "rt") {
+    const nextPage = Math.floor(gameIndex / visibleGames) + (key === "lt" ? -1 : 1);
+    if (nextPage >= 0 && nextPage * visibleGames < games().length) {
+      area = "games";
+      gameIndex = Math.min(games().length - 1, nextPage * visibleGames + gameIndex % visibleGames);
+    }
+    return;
+  }
   if (key === "b") area = "systems";
   else if (key === "a" && area === "games") {
     const game = games()[gameIndex];
@@ -258,7 +355,7 @@ function makeTile(game) {
     image.alt = "";
     image.decoding = "async";
     image.addEventListener("error", () => art.replaceChildren(fallback), { once: true });
-    image.src = "/cover/" + game.id;
+    image.src = "/cover/" + game.id + "?v=" + catalogVersion;
     const backdrop = image.cloneNode();
     backdrop.className = "backdrop";
     art.append(backdrop, image);
@@ -299,6 +396,8 @@ function render() {
     tile.classList.toggle("focused", current && area === "games");
   }
 
+  document.querySelector("#system-count").textContent = systems.length > visibleSystems ?
+    (systemIndex + 1) + " de " + systems.length + " sistemas" : "";
   gameName.textContent = game?.name ?? (systems.length ? "Nenhum jogo neste sistema." : "");
   position.textContent = game ? (gameIndex + 1) + " / " + games().length : "";
 }
@@ -312,8 +411,16 @@ window.addEventListener("keydown", event => {
 bridge.addEventListener("message", ({ data }) => {
   switch (data.type) {
     case "catalog":
+      document.querySelector("footer").hidden = false;
+      catalogVersion = Date.now();
+      rail.replaceChildren();
+      grid.replaceChildren();
+      ready = true;
       loadAvatar(data.avatars);
       systems = data.systems;
+      const names = { Snes:"Super Nintendo", SegaGenesis:"Mega Drive", GameboyAdvanced:"Game Boy Advance",
+        GameboyColor:"Game Boy Color", ps2:"PlayStation 2", MasterSystem:"Master System", NDS:"Nintendo DS", N64:"Nintendo 64" };
+      for (const system of systems) system.name = Object.prototype.hasOwnProperty.call(names, system.name) ? names[system.name] : system.name;
       systemIndex = gameIndex = 0;
       area = systems[0]?.games.length ? "games" : "systems";
       all = systems.flatMap(s => s.games.map(g => Object.assign(g, { system: s.name })));
@@ -321,17 +428,22 @@ bridge.addEventListener("message", ({ data }) => {
       recent = readKeys("recent").map(k => lookup.get(k)).filter(Boolean);
       favorites = readKeys("favorites").map(k => lookup.get(k)).filter(Boolean);
       resume(data.last);
-      statusLine.textContent = data.message;
+      notify(data.message);
+      draw();
+      break;
+    case "launched":
+      resume(data.id);
+      notify("");
       draw();
       break;
     case "select":
       if (data.id >= 0) resume(data.id);
       if (data.id >= 0) diagnostics.hidden = true;
-      statusLine.textContent = data.message;
+      notify(data.message);
       draw();
       break;
     case "status":
-      statusLine.textContent = data.message;
+      notify(data.message);
       break;
     case "diagnostics":
       diagnostics.hidden = !data.open;
@@ -343,4 +455,5 @@ bridge.addEventListener("message", ({ data }) => {
   }
 });
 
+document.querySelector("footer").hidden = true;
 post("ready");
