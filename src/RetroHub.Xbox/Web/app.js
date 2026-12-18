@@ -105,6 +105,9 @@ function makeTile(game) {
 }
 
 function render() {
+  const game = games()[gameIndex];
+  if (!game) area = "systems";
+
   const firstSystem = Math.max(0, Math.min(systemIndex - 4, systems.length - visibleSystems));
   const firstGame = Math.floor(gameIndex / visibleGames) * visibleGames;
   const newCatalog = rendered.catalog !== systems;
@@ -132,10 +135,8 @@ function render() {
     tile.classList.toggle("focused", current && area === "games");
   }
 
-  const game = games()[gameIndex];
   gameName.textContent = game?.name ?? (systems.length ? "Nenhum jogo neste sistema." : "");
   position.textContent = game ? (gameIndex + 1) + " / " + games().length : "";
-  if (systems.length === 0 || !game) area = "systems";
 }
 
 // The native window owns focus and polls the controller. Browser key events have no actions.
