@@ -41,9 +41,28 @@ namespace RetroHub.Xbox
         private readonly Dictionary<string, MediaPlayer> cues = new Dictionary<string, MediaPlayer>();
         private bool rendererRetried;
 
+        private readonly Dictionary<string, StorageFile> soundPack = new Dictionary<string, StorageFile>();
+
+        private async Task LoadSoundPackAsync()
+        {
+            foreach (var player in cues.Values) player.Dispose();
+            cues.Clear();
+            soundPack.Clear();
+            if (catalog.Avatars == null) return;
+            foreach (var name in new[] { "move", "open", "back", "star", "tab", "settings", "controls", "user" })
+            {
+                try
+                {
+                    var file = await catalog.Avatars.TryGetItemAsync(name + ".wav") as StorageFile;
+                    if (file != null) soundPack[name] = file;
+                }
+                catch (Exception) { /* The built-in cues remain available. */ }
+            }
+        }
+
         private void PlayCue(string name)
         {
-            if (!active || !visible || !(name == "move" || name == "open" || name == "back" || name == "star" || name == "tab"))
+            if (!active || !visible || !(name == "move" || name == "open" || name == "back" || name == "star" || name == "tab" || name == "settings" || name == "controls" || name == "user"))
                 return;
             try
             {
@@ -51,7 +70,10 @@ namespace RetroHub.Xbox
                 {
                     player = new MediaPlayer { AutoPlay = false, Volume = 0.65 };
                     player.CommandManager.IsEnabled = false;
-                    player.Source = MediaSource.CreateFromUri(new Uri("ms-appx:///Web/" + name + ".wav"));
+                    var fallback = name == "settings" || name == "controls" || name == "user" ? "open" : name;
+                    player.Source = soundPack.TryGetValue(name, out var file)
+                        ? MediaSource.CreateFromStorageFile(file)
+                        : MediaSource.CreateFromUri(new Uri("ms-appx:///Web/" + fallback + ".wav"));
                     cues.Add(name, player);
                 }
                 else
@@ -182,6 +204,7 @@ namespace RetroHub.Xbox
             try
             {
                 await catalog.LoadAsync();
+                await LoadSoundPackAsync();
                 lastError = catalog.Issue ?? lastError;
             }
             catch (Exception error)
@@ -242,13 +265,13 @@ namespace RetroHub.Xbox
 
                 if (path.StartsWith("/avatar/", StringComparison.Ordinal) && catalog.Avatars != null &&
                     int.TryParse(path.Substring(8), NumberStyles.None, CultureInfo.InvariantCulture, out int avatar) &&
-                    avatar >= 1 && avatar <= 17)
+                    avatar >= 1 && avatar <= 32)
                 {
-                    var icon = await catalog.Avatars.TryGetItemAsync(avatar.ToString("D2", CultureInfo.InvariantCulture) + ".png") as StorageFile;
+                    var icon = await catalog.Avatars.TryGetItemAsync(avatar.ToString("D2", CultureInfo.InvariantCulture) + (avatar > 17 ? ".jpg" : ".png")) as StorageFile;
                     if (icon != null)
                     {
                         args.Response = sender.Environment.CreateWebResourceResponse(await icon.OpenReadAsync(), 200, "OK",
-                            "Content-Type: image/png\r\nX-Content-Type-Options: nosniff");
+                             (avatar > 17 ? "Content-Type: image/jpeg" : "Content-Type: image/png") + "\r\nX-Content-Type-Options: nosniff");
                         return;
                     }
                 }
@@ -344,6 +367,7 @@ namespace RetroHub.Xbox
             Send("catalog", new JsonObject
             {
                 ["systems"] = serializedSystems,
+                ["extras"] = JsonValue.CreateStringValue(catalog.Extras),
                 ["avatars"] = JsonValue.CreateBooleanValue(catalog.Avatars != null),
                 ["last"] = JsonValue.CreateNumberValue(FindLastGame()),
                 ["message"] = JsonValue.CreateStringValue(catalog.Games.Count == 0 ?

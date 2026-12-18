@@ -139,3 +139,56 @@ html[data-page="1"] header:after{content:"Biblioteca";grid-area:1/2;text-align:c
 #help{position:fixed;inset:0;z-index:4;background:var(--veil);display:grid;place-items:center}
 #help div{background:var(--panel);border-radius:2vw;padding:3vw;line-height:2.25;box-shadow:var(--shadow)}
 #help h2{margin-bottom:1vw}
+#empty{width:85vw;text-align:center;font-size:2.5vw}
+#packs{margin-top:.7vw}
+#options img{background:var(--edge)}
+#browse,#saves{position:fixed;inset:0;z-index:2;padding:3vh 3.3vw;overflow:hidden;
+ background:radial-gradient(ellipse at 6% 78%,#00b4ee25,transparent 60%),radial-gradient(ellipse at 92% 5%,#ff767625,transparent 47%),var(--canvas)}
+#browse:before,#saves:before{content:"";position:absolute;inset:-40%;z-index:-1;transform:rotate(-20deg);background:radial-gradient(closest-side,var(--dot) 47%,transparent 53%) 0 0/3vw 3vw}
+#browse h2,#saves h2{display:inline-block;color:var(--ink);margin-bottom:3vh;font-size:2.8vw}
+#categories,#save-info,#cartridges article{background:var(--panel);box-shadow:var(--shadow);border-radius:2vw}
+#categories{position:absolute;top:14vh;left:3.3vw;width:22vw;padding:1.2vw;min-height:74vh}
+#categories:before{content:"Jogos";display:block;color:var(--soft);padding:.75vw}
+#categories div{display:flex;align-items:center;justify-content:space-between;border-radius:1.1vw;padding:1.05vw .75vw;margin:.55vw 0;font-size:1.57vw}
+#categories b{font-size:1.25vw;color:var(--soft)}
+#categories .current{background:var(--selected);color:var(--tint)}
+#collection{position:absolute;inset:14vh 3.3vw 11vh 27.5vw}
+#collection h3{font:530 2vw Fredoka;margin-bottom:2.1vh}
+#platforms{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:21.6vh;gap:1.4vw}
+#platforms article{position:relative;border-radius:1.55vw;box-shadow:var(--shadow);color:white;background:linear-gradient(140deg,#ffffff30,transparent 46%,#03081d99),var(--brand,#384f89);display:grid;place-items:center;padding:1vw 1.2vw 2vw;min-width:0}
+#platforms img{width:100%;height:11vh;object-fit:contain;filter:brightness(0) invert(1) drop-shadow(0 .22vw .22vw #0005)}
+#platforms strong{white-space:normal;overflow-wrap:anywhere;font-size:1.78vw;text-align:center;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+#platforms small{position:absolute;right:1vw;bottom:.45vw;font-size:1.27vw;color:white}
+#platforms .focused,#cartridges article:first-child{outline:.42vw solid var(--ring);outline-offset:.24vw;transform:scale(1.025)}
+[data-platform="NES"]{--brand:#bc1f2a}
+[data-platform="Snes"]{--brand:#7054a6}
+[data-platform="SegaGenesis"]{--brand:#77272b}
+[data-platform="GameboyColor"]{--brand:#327f99}
+[data-platform="GameboyAdvanced"]{--brand:#453f98}
+[data-platform="MasterSystem"]{--brand:#9c3d2c}
+[data-platform="N64"]{--brand:#137456}
+[data-platform="Wii"]{--brand:#3191b9}
+[data-platform="GameCube"]{--brand:#483377}
+[data-platform="Dreamcast"]{--brand:#d55326}
+#browse>p,#saves>p{position:absolute;bottom:2.6vh;right:3.4vw;color:var(--soft)}
+main.filtered aside{display:none}
+main.filtered{grid-template-columns:1fr;padding-inline:13vw}
+#saved-count{margin-left:2vw;color:var(--tint);font-size:1.7vw}
+#cartridges{display:flex;align-items:center;gap:1.6vw;height:42vh;padding-left:1.2vw}
+#cartridges article{display:grid;place-items:center;flex:0 0 16vw;height:16vw}
+#cartridges article:first-child{flex-basis:21vw;height:21vw}
+#cartridges article div{width:75%;aspect-ratio:1.58;background:repeating-linear-gradient(#aaaab1 0 5%,#9999a1 5% 9%);border-radius:8%;display:grid;place-items:center;box-shadow:0 .45vw .8vw #0004;overflow:hidden}
+#cartridges article div[data-platform="N64"]{background:#60636a;border-radius:35% 35% 6% 6%}
+#cartridges img{width:72%;height:76%;object-fit:cover;min-height:0;border-radius:.45vw;box-shadow:0 0 0 .24vw #444}
+#save-info{margin-top:3vh;height:33vh;padding:1.5vw;display:flex;gap:2vw;align-items:center}
+#save-info>img{height:100%;width:24vw;object-fit:contain;background:#111;border-radius:1.25vw}
+#save-info>div{flex:1;min-width:0}
+#save-info b{display:inline-block;margin-top:1.5vw;background:var(--mint);color:#132238;padding:.75vw 1.8vw;border-radius:5vw}
+#save-info aside{width:31vw}
+#save-info figure{display:inline-block;width:14vw;margin:.5vw 1vw 0 0}
+#save-info figure img{width:100%;height:15vh;object-fit:contain;background:#111;border-radius:.7vw}
+#save-info figure small{font-size:1.2vw}
+#platforms .series{display:flex;align-items:center;gap:.7vw;background:linear-gradient(130deg,#58679b,#182341)}
+#platforms .series img{width:42%;height:15vh;filter:drop-shadow(0 .3vw .5vw #0005)}
+#platforms .series strong{font-size:1.52vw}
+#cartridges article div small{color:#fff;font-size:1.1vw;text-align:center}

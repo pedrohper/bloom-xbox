@@ -14,6 +14,7 @@ namespace RetroHub.Xbox
     {
         private StorageFolder library;
         public StorageFolder Avatars { get; private set; }
+        public string Extras { get; private set; } = "";
         public char Drive { get; private set; }
         public string Unit { get; private set; } = "SSD não encontrado";
         public string Issue { get; private set; }
@@ -26,6 +27,7 @@ namespace RetroHub.Xbox
             Games.Clear();
             Issue = null;
             Avatars = null;
+            Extras = "";
             Unit = "SSD não encontrado";
             var devices = await KnownFolders.RemovableDevices.GetFoldersAsync();
             var foundMarker = false;
@@ -54,6 +56,16 @@ namespace RetroHub.Xbox
                     // Optional artwork must never prevent the catalog from loading.
                     try { Avatars = await device.TryGetItemAsync("BloomAvatars") as StorageFolder; }
                     catch (Exception) { Avatars = null; }
+                    if (Avatars != null)
+                    {
+                        try
+                        {
+                            var file = await Avatars.TryGetItemAsync("Bloom.cfg") as StorageFile;
+                            if (file != null && (await file.GetBasicPropertiesAsync()).Size <= 4194304)
+                                Extras = await FileIO.ReadTextAsync(file);
+                        }
+                        catch (Exception) { Extras = ""; }
+                    }
                     Drive = drivePath[0];
                     Issue = null;
                     await ReadGamesAsync(systems);

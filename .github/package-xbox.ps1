@@ -48,7 +48,7 @@ $protocols = @($manifest.SelectNodes("//*[local-name()='Protocol']") | ForEach-O
 $capabilities = @($manifest.SelectNodes("//*[local-name()='Capability']") | ForEach-Object { $_.Name })
 $types = @($manifest.SelectNodes("//*[local-name()='FileType']") | ForEach-Object { $_.InnerText } | Sort-Object)
 if (($protocols -join ',') -cne 'retrohub' -or ($capabilities -join ',') -cne 'removableStorage' -or
-    ($types -join ',') -cne '.cfg,.jpg,.png,.xml') {
+    ($types -join ',') -cne '.cfg,.jpg,.png,.wav,.xml') {
     throw 'Os protocolos, recursos ou extensões declarados no manifesto diferem da configuração.'
 }
 

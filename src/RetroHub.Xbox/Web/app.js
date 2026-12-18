@@ -23,7 +23,7 @@ function post(type, data = {}) {
 }
 
 function games() {
-  return systems[systemIndex]?.games ?? [];
+  return subset ?? systems[systemIndex]?.games ?? [];
 }
 
 function setSystem(index) {
@@ -34,6 +34,7 @@ function setSystem(index) {
 }
 
 function selectGame(id) {
+  subset = null;
   for (const [index, system] of systems.entries()) {
     const match = system.games.findIndex(game => game.id === id);
     if (match < 0) continue;
@@ -54,7 +55,7 @@ function move(key) {
   }
 
   const last = games().length - 1;
-  if (key === "left" && gameIndex % columns === 0) area = "systems";
+  if (key === "left" && gameIndex % columns === 0) { if (!subset) area = "systems"; }
   else if (key === "left") gameIndex--;
   if (key === "right" && gameIndex % columns < columns - 1 && gameIndex < last) gameIndex++;
   if (key === "up" && gameIndex >= columns) gameIndex -= columns;
@@ -99,7 +100,7 @@ function settingsInput(key) {
   if (preferences.hidden) {
     preferences.hidden = false;
     row = 0;
-    sound("open");
+    sound("settings");
   } else if (key === "menu" || key === "b") {
     preferences.hidden = true;
     sound("back");
@@ -138,7 +139,7 @@ function icon(id) {
 function loadAvatar(available) {
   hasPack = available;
   try { avatar = Number(localStorage.getItem("avatar")); } catch { avatar = 0; }
-  if (!available || !Number.isInteger(avatar) || avatar < 0 || avatar > 17) avatar = 0;
+  if (!available || !Number.isInteger(avatar) || avatar < 0 || avatar > 32) avatar = 0;
   photo.onerror = () => { photo.onerror = null; photo.src = icon(0); };
   photo.src = icon(avatar);
 }
@@ -146,15 +147,17 @@ function chooseAvatar(key) {
   if (avatars.hidden) {
     choice = avatar;
     avatars.hidden = false;
-    document.querySelector("#hint").textContent = hasPack ? "" : "Para usar os 17 ícones, copie BloomAvatars para a raiz do SSD.";
+    document.querySelector("#hint").textContent = hasPack ? "" : "Para usar os ícones, copie BloomAvatars para a raiz do SSD.";
     options.replaceChildren();
-    for (let i = 0; i <= (hasPack ? 17 : 0); i++) {
+    for (let i = 0; i <= (hasPack ? 32 : 0); i++) {
       const img = document.createElement("img");
       img.alt = i ? "Avatar " + i : "Padrão";
       img.onerror = () => { img.dataset.failed = "true"; };
       img.src = icon(i);
       options.append(img);
     }
+  } else if (hasPack && (key === "lb" || key === "rb")) {
+    choice = choice < 18 ? 18 : 0;
   } else if (key === "b" || key === "view") {
     avatars.hidden = true;
     return;
@@ -171,9 +174,14 @@ function chooseAvatar(key) {
     return;
   } else {
     const next = choice + ({left:-1,right:1,up:-6,down:6}[key] ?? 0);
-    if (next >= 0 && next < options.children.length) choice = next;
+    if (next >= 0 && next < options.children.length && (choice < 18) === (next < 18)) choice = next;
   }
-  Array.from(options.children).forEach((img, i) => img.classList.toggle("focused", i === choice));
+  document.querySelector("#packs").textContent = !hasPack ? "" :
+    choice < 18 ? "LB　 ● Clássicos　　 ○ Novos　 RB" : "LB　 ○ Clássicos　　 ● Novos　 RB";
+  Array.from(options.children).forEach((img, i) => {
+    img.hidden = (choice < 18) !== (i < 18);
+    img.classList.toggle("focused", i === choice);
+  });
 }
 
 const caption = document.querySelector("#caption");
@@ -209,6 +217,7 @@ function saveKeys(name, list) {
   catch { statusLine.textContent = "Não foi possível guardar a lista neste Xbox."; }
 }
 function resume(id) {
+  saves.hidden = browse.hidden = true;
   const last = all.find(g => g.id === id);
   if (last) {
     recent = [last, ...recent.filter(g => g !== last)].slice(0, 20);
@@ -228,25 +237,19 @@ function changePage(index) {
   page = index;
   cursor = positions[page];
   root.dataset.page = String(page);
-  // Seed the first visit with one title per system, without claiming it was played.
-  const picks = systems.map(s => s.games.find(g => g.cover) ?? s.games[0]).filter(Boolean);
-  if (page === 2) { shelf = favorites; cursor = Math.max(0, Math.min(cursor, shelf.length - 1)); return; }
-  shelf = [];
-  const seen = new Set();
-  for (const game of [...recent, ...favorites, ...picks, ...all]) {
-    const title = game.name.replace(/\s*\((?:USA|US|Europe|Japan|PT-BR|World)\)$/i, "").trim().toLowerCase();
-    const key = game.system + "|" + title;
-    if (seen.has(key)) continue;
-    shelf.push(game);
-    seen.add(key);
-    if (shelf.length >= Math.max(12, recent.length)) break;
-  }
+  shelf = page === 2 ? favorites : recent;
+  cursor = Math.max(0, Math.min(cursor, shelf.length - 1));
 }
 function toggleFavorite(game) {
   if (!game) return;
   if (favorites.includes(game)) favorites.splice(favorites.indexOf(game), 1);
   else favorites.unshift(game);
   saveKeys("favorites", favorites);
+  if (subset === favorites) {
+    rendered.catalog = null;
+    gameIndex = Math.max(0, Math.min(gameIndex, favorites.length - 1));
+    if (!favorites.length) { subset = null; changePage(returnPage); openBrowse(true); }
+  }
   cursor = Math.max(0, Math.min(cursor, shelf.length - 1));
 }
 function draw() {
@@ -272,11 +275,12 @@ function draw() {
   }
   cursor = Math.max(0, Math.min(cursor, shelf.length - 1));
   const current = shelf[cursor];
-  caption.hidden = false;
+  caption.hidden = !current && shortcut < 0;
   const empty = document.querySelector("#empty");
   empty.hidden = !!current;
-  empty.textContent = page === 2 ? "" : "SSD";
-  empty.classList.toggle("heart", page === 2);
+  empty.textContent = !all.length ? "Conecte o SSD e pressione A para reler" :
+    page === 2 ? "Pressione X em um jogo para favoritar" : "Abra a Biblioteca com A para escolher seu primeiro jogo";
+
   const visible = new Map(Array.from(rail.children, card => [card.dataset.id, card]));
   const cards = [];
   for (let offset = -1; offset <= 4; offset++) {
@@ -304,24 +308,203 @@ function draw() {
     [current.system, recent.includes(current) ? "Jogar novamente" : "", (cursor + 1) + " / " + shelf.length].filter(Boolean).join("  ·  ") :
     page === 2 ? "Pressione X em um jogo para guardar aqui." : "Conecte o SSD e pressione A para procurar os jogos.";
 }
+const browse = document.querySelector("#browse");
+const saves = document.querySelector("#saves");
+const categories = document.querySelector("#categories");
+const platforms = document.querySelector("#platforms");
+let subset = null, groups = [], saved = [], category = 1, pick = 0, sidebar = false, slot = 0, snapshot = "";
+const stamp = date => new Date(date).toLocaleString("pt-BR", { day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit" });
+function label(tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  return node;
+}
+function artwork(src) {
+  const img = document.createElement("img");
+  img.alt = "";
+  img.src = src;
+  return img;
+}
+function setupExtras(raw) {
+  subset = null;
+  browse.hidden = saves.hidden = true;
+  let extras;
+  try { extras = JSON.parse(raw); } catch { extras = null; }
+  const { tags, series, logos } = extras ?? {};
+  const byPath = new Map();
+  for (const g of all) {
+    const folder = g.key.split("|")[0];
+    const name = folder + "|" + g.key.split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
+    byPath.set(name, g);
+    g.tags = Array.isArray(tags?.[name]) ? tags[name] : [];
+  }
+  const systemsList = systems.map((s,index) => {
+    const folder = s.games[0]?.key.split("|")[0];
+    const logo = logos?.[folder];
+    return { ...s, index, folder, logo: typeof logo === "string" && logo.startsWith("data:image/svg+xml;base64,") ? logo : null };
+  }).sort((a,b) => b.games.length - a.games.length);
+  const franchises = Array.isArray(series) ? series.slice(0,80).map((name,i) => ({
+    name: name?.name ?? name, image:name?.image, games: all.filter(g => Array.isArray(g.tags[2]) && g.tags[2].includes(i))
+  })).filter(s => s.games.length) : [];
+  groups = [
+    { name:"Todos", games:all },
+    { name:"Plataformas", items:systemsList },
+    { name:"Franquias", items:franchises },
+    { name:"Favoritos", games:favorites },
+    { name:"Multiplayer", games:all.filter(g => g.tags[0] >= 2) },
+    { name:"Nave e corrida", games:all.filter(g => ["Nave","Corrida"].includes(g.tags[1])) }
+  ];
+  snapshot = Number.isFinite(Date.parse(extras?.asOf)) ? stamp(extras.asOf) : "";
+  const byGame = new Map();
+  for (const entry of Array.isArray(extras?.saves) ? extras.saves : []) {
+    const game = byPath.get(entry?.name);
+    if (!game || !Number.isFinite(Date.parse(entry.date))) continue;
+    if (!byGame.has(game)) byGame.set(game, { game, history:[] });
+    const history = byGame.get(game).history;
+    if (!history.some(v => v.date === entry.date || (v.thumb && v.thumb === entry.thumb))) {
+      history.push({ date:entry.date, device:entry.device, thumb:typeof entry.thumb === "string" && entry.thumb.startsWith("data:image/png;base64,") ? entry.thumb : null });
+    }
+  }
+  saved = [...byGame.values()];
+  slot = 0;
+}
+function openBrowse(restore = false) {
+  if (!restore) { category = 1; pick = 0; sidebar = false; }
+  groups[3].games = favorites;
+  browse.hidden = false;
+  paintBrowse();
+}
+function paintBrowse() {
+  const group = groups[category];
+  const list = group.items ?? group.games;
+  pick = Math.max(0, Math.min(pick, list.length - 1));
+  categories.replaceChildren(...groups.map((g,i) => {
+    const item = label("div",g.name);
+    item.append(label("b",(g.items ?? g.games).length.toLocaleString("pt-BR")));
+    item.classList.toggle("current",category === i);
+    item.classList.toggle("focused",category === i && sidebar);
+    return item;
+  }));
+  const start = Math.floor(pick / 9) * 9;
+  browse.querySelector("h3").textContent = group.name + (list.length ? "    ·    " + (pick + 1) + " / " + list.length : "");
+  platforms.replaceChildren(...list.slice(start,start+9).map((entry,i) => {
+    const tile = document.createElement("article");
+    tile.dataset.platform = entry.folder ?? "";
+    if (entry.logo) {
+      const img = artwork(entry.logo);
+      img.alt = entry.name;
+      img.onerror = () => img.replaceWith(label("strong",entry.name));
+      tile.append(img);
+    } else {
+      if (typeof entry.image === "string" && entry.image.startsWith("data:image/webp;base64,")) {
+        tile.classList.add("series");
+        tile.append(artwork(entry.image));
+      }
+      tile.append(label("strong",entry.name));
+    }
+    if (entry.games) tile.append(label("small",entry.games.length + " jogos"));
+    if (!sidebar && pick === start+i) tile.classList.add("focused");
+    return tile;
+  }));
+  if (!list.length) platforms.append(label("p",category === 3 ? "Use X para favoritar um jogo." : "Sem jogos nesta categoria."));
+}
+function browseInput(key) {
+  const group = groups[category];
+  const list = group.items ?? group.games;
+  sound(key === "b" ? "back" : key === "a" ? "open" : "move");
+  if (key === "b") { browse.hidden = true; return draw(); }
+  if (sidebar) {
+    if (key === "up" || key === "down") {
+      category = (category + (key === "up" ? groups.length - 1 : 1)) % groups.length;
+      pick = 0;
+    } else if (list.length && (key === "right" || key === "a")) {
+      sidebar = false;
+      if (group.games && key === "a") return enterGames(group,0);
+    }
+  } else if (key === "left" && pick % 3 === 0) sidebar = true;
+  else if (key === "a" && list.length) return enterGames(group.items ? list[pick] : group, group.items ? 0 : pick);
+  else {
+    const next = pick + ({left:-1,right:1,up:-3,down:3,lt:-9,rt:9}[key] ?? 0);
+    if (next >= 0 && next < list.length) pick = next;
+    else if (next >= list.length && list.length) pick = list.length - 1;
+  }
+  paintBrowse();
+}
+function enterGames(group,index) {
+  if (!group.games.length) return;
+  browse.hidden = true;
+  subset = group.index == null ? group.games : null;
+  if (!subset) systemIndex = group.index;
+  gameIndex = index;
+  area = "games";
+  changePage(1);
+  draw();
+}
+function openSaves() {
+  saves.hidden = false;
+  const count = document.querySelector("#saved-count");
+  count.textContent = snapshot ? saved.length + " jogos no servidor  ·  Índice de " + snapshot : "Índice indisponível";
+  const rail = document.querySelector("#cartridges");
+  const info = document.querySelector("#save-info");
+  rail.replaceChildren();
+  info.replaceChildren();
+  if (!saved.length) {
+    info.append(label("p",snapshot ? "Nenhum save do índice corresponde aos jogos deste SSD." : "Copie o índice Bloom.cfg para BloomAvatars no SSD."));
+    return;
+  }
+  for (const {game,history} of [...saved.slice(slot), ...saved.slice(0,slot)].slice(0,6)) {
+    const tile = document.createElement("article");
+    const cart = document.createElement("div");
+    cart.dataset.platform = game.key.split("|")[0];
+    const cover = game.cover ? "/cover/" + game.id : history[0].thumb;
+    cart.append(cover ? artwork(cover) : label("small",game.name));
+    tile.append(cart);
+    rail.append(tile);
+  }
+  const {game,history} = saved[slot];
+  const [latest,...older] = history;
+  if (latest.thumb) info.append(artwork(latest.thumb));
+  const summary = document.createElement("div");
+  summary.append(label("strong",game.name),label("small",game.system),
+    label("small",(latest.device === "xbox" ? "Xbox" : latest.device === "switch" ? "Switch" : "Servidor") + " · " + stamp(latest.date)),
+    label("b","A   Abrir jogo"));
+  info.append(summary);
+  const previous = document.createElement("aside");
+  previous.append(label("small","Capturas anteriores"));
+  if (!older.length) previous.append(label("small","Sem outras capturas"));
+  for (const v of older.slice(0,2)) {
+    const fig = document.createElement("figure");
+    if (v.thumb) fig.append(artwork(v.thumb));
+    fig.append(label("small",stamp(v.date)));
+    previous.append(fig);
+  }
+  info.append(previous);
+}
+function savesInput(key) {
+  if (key === "b") { saves.hidden = true; return sound("back"); }
+  if (!saved.length) return;
+  if (key === "a") { sound("open"); return post("launch",{id:saved[slot].game.id}); }
+  if (key === "left" || key === "right") {
+    slot = (slot + (key === "left" ? saved.length - 1 : 1)) % saved.length;
+    sound("move");
+    openSaves();
+  }
+}
+
 function dockInput(key) {
   if (key === "up" || key === "b") shortcut = -1;
   if (key === "left" || key === "right") shortcut = (shortcut + (key === "left" ? 5 : 1)) % 6;
-  sound(key === "a" ? "open" : key === "b" ? "back" : "move");
+  if (key !== "a" || shortcut !== 5) sound(key === "a" ? ({2:"user",4:"controls"}[shortcut] ?? "open") : key === "b" ? "back" : "move");
   if (key === "a") {
     switch (shortcut) {
-      case 0:
-        if (!recent.length) return notify("Jogue uma vez para aparecer aqui.");
-        changePage(0);
-        cursor = 0;
-        break;
+      case 0: openSaves(); break;
       case 1:
         if (!all.length) return rescan();
         selectGame(all[Math.floor(Math.random() * all.length)].id);
         changePage(1);
         break;
       case 2: return chooseAvatar("view");
-      case 3: changePage(1); break;
+      case 3: openBrowse(); break;
       case 4: help.hidden = false; break;
       case 5: return settingsInput("menu");
     }
@@ -329,6 +512,8 @@ function dockInput(key) {
   draw();
 }
 function handleInput(key) {
+  if (!browse.hidden) return browseInput(key);
+  if (!saves.hidden) return savesInput(key);
   if (!help.hidden) {
     if (key === "a" || key === "b") { help.hidden = true; sound("back"); }
     return;
@@ -339,21 +524,22 @@ function handleInput(key) {
   }
   if (!ready) return;
   if (!avatars.hidden || key === "view" && preferences.hidden) {
-    sound(key === "b" ? "back" : key === "a" ? "open" : "move");
+    sound(key === "view" && avatars.hidden ? "user" : key === "b" ? "back" : key === "a" ? "open" : "move");
     return chooseAvatar(key);
   }
   if (key === "menu" || !preferences.hidden) return settingsInput(key);
   if (shortcut >= 0 && key !== "lb" && key !== "rb") return dockInput(key);
   if (page !== 1 && key === "down") { shortcut = 3; sound("move"); return draw(); }
   if (key === "a" && !all.length) return rescan();
+  if (page !== 1 && !shelf.length && key === "a") return openBrowse();
   const before = [page, cursor, area, gameIndex, systemIndex].join("/");
   if (key === "a" && (page === 1 ? games().length : shelf.length)) sound("open");
   if (key === "b") sound("back");
   if (key === "x" && (page === 1 ? area === "games" && games().length : shelf.length)) sound("star");
   if (key === "y") { sound("tab"); return post("last"); }
-  if (key === "lb" || key === "rb") changePage(page === 0 ? 2 : 0);
+  if (key === "lb" || key === "rb") { subset = null; changePage(page === 0 ? 2 : 0); }
   else if (page === 1) {
-    if (key === "b" && area === "systems") changePage(returnPage);
+    if (key === "b" && (area === "systems" || subset)) { subset = null; changePage(returnPage); openBrowse(true); return; }
     else if (key === "x" && area === "games") toggleFavorite(games()[gameIndex]);
     else libraryInput(key);
   }
@@ -415,7 +601,8 @@ function render() {
 
   const firstSystem = Math.max(0, Math.min(systemIndex - 4, systems.length - visibleSystems));
   const firstGame = Math.floor(gameIndex / visibleGames) * visibleGames;
-  const newCatalog = rendered.catalog !== systems;
+  library.classList.toggle("filtered", !!subset);
+  const newCatalog = rendered.catalog !== systems || rendered.subset !== subset;
 
   if (newCatalog || rendered.firstSystem !== firstSystem) {
     systemList.replaceChildren(...systems.slice(firstSystem, firstSystem + visibleSystems).map(system => {
@@ -427,7 +614,7 @@ function render() {
   if (newCatalog || rendered.system !== systemIndex || rendered.firstGame !== firstGame) {
     grid.replaceChildren(...games().slice(firstGame, firstGame + visibleGames).map(makeTile));
   }
-  rendered = { system: systemIndex, firstGame, firstSystem, catalog: systems };
+  rendered = { subset, system: systemIndex, firstGame, firstSystem, catalog: systems };
 
   for (const [index, item] of Array.from(systemList.children).entries()) {
     const current = index + firstSystem === systemIndex;
@@ -468,6 +655,7 @@ bridge.addEventListener("message", ({ data }) => {
       systemIndex = gameIndex = 0;
       area = systems[0]?.games.length ? "games" : "systems";
       all = systems.flatMap(s => s.games.map(g => Object.assign(g, { system: s.name })));
+      setupExtras(data.extras);
       const lookup = new Map(all.map(g => [g.key, g]));
       recent = readKeys("recent").map(k => lookup.get(k)).filter(Boolean);
       favorites = readKeys("favorites").map(k => lookup.get(k)).filter(Boolean);
