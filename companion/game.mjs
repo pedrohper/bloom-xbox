@@ -1,0 +1,23 @@
+import {randomInt} from 'node:crypto';
+export function shuffle(values) {
+  const a=[...values];
+  for(let i=a.length-1;i>0;i--){const j=randomInt(i+1);[a[i],a[j]]=[a[j],a[i]];}
+  return a;
+}
+export function bracket(names) {
+  if (!Array.isArray(names)||names.length<2||names.length>16) throw Error('Escolha de 2 a 16 participantes.');
+  const a=names.map(x=>String(x).trim());
+  if (a.some(n=>!n||n.length>40)||new Set(a.map(n=>n.toLowerCase())).size!==a.length)throw Error('Confira os nomes repetidos ou vazios.');
+  const order=shuffle(a),free=2**Math.ceil(Math.log2(a.length))-a.length;
+  return {round:1,next:order.splice(0,free),waiting:order,results:[]};
+}
+export function advance(t, index) {
+  if (!t||t.waiting.length<2||![0,1].includes(index))throw Error('Partida indisponível.');
+  const pair=t.waiting.splice(0,2),winner=pair[index];
+  t.results.push({pair,winner,round:t.round});t.next.push(winner);
+  if(!t.waiting.length){
+    if(t.next.length===1)t.champion=t.next[0];
+    else {t.waiting=t.next;t.next=[];t.round++;}
+  }
+  return winner;
+}

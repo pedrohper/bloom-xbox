@@ -43,12 +43,27 @@ namespace RetroHub.Xbox
 
         private readonly Dictionary<string, StorageFile> soundPack = new Dictionary<string, StorageFile>();
 
+        private MediaPlayer music;
+        private bool musicEnabled;
         private async Task LoadSoundPackAsync()
         {
             foreach (var player in cues.Values) player.Dispose();
             cues.Clear();
+            music?.Dispose();
+            music = null;
             soundPack.Clear();
             if (catalog.Avatars == null) return;
+            try
+            {
+                var track = await catalog.Avatars.TryGetItemAsync("music.wav") as StorageFile;
+                if (track != null)
+                {
+                    music = new MediaPlayer { AutoPlay = false, Volume = 0.18, IsLoopingEnabled = true };
+                    music.CommandManager.IsEnabled = false;
+                    music.Source = MediaSource.CreateFromStorageFile(track);
+                }
+            }
+            catch (Exception) { music = null; }
             foreach (var name in new[] { "move", "open", "back", "star", "tab", "settings", "controls", "user" })
             {
                 try
@@ -127,6 +142,9 @@ namespace RetroHub.Xbox
         private void UpdateInput()
         {
             input.SetActive(visible && active);
+            if (visible && active && musicEnabled) music?.Play();
+            else music?.Pause();
+            Send("active", new JsonObject { ["active"] = JsonValue.CreateBooleanValue(visible && active) });
             if (visible && active)
                 InputAnchor.Focus(FocusState.Programmatic);
             else
@@ -224,6 +242,10 @@ namespace RetroHub.Xbox
                         ["id"] = JsonValue.CreateNumberValue(item.id),
                         ["name"] = JsonValue.CreateStringValue(item.game.Name),
                         ["key"] = JsonValue.CreateStringValue(item.game.Key),
+                        ["year"] = JsonValue.CreateNumberValue(item.game.Year),
+                        ["description"] = JsonValue.CreateStringValue(item.game.Description),
+                        ["developer"] = JsonValue.CreateStringValue(item.game.Developer),
+                        ["core"] = JsonValue.CreateStringValue(item.game.System.Core.Replace("_libretro.dll", "").Replace(".dll", "")),
                         ["cover"] = JsonValue.CreateBooleanValue(item.game.CoverPath != null)
                     };
                     games.Add(game);
@@ -249,7 +271,7 @@ namespace RetroHub.Xbox
                 }
 
                 var path = request.AbsolutePath;
-                if (path == "/index.html" || path == "/app.css" || path == "/app.js" ||
+                if (path == "/index.html" || path == "/app.css" || path == "/app.js" || path == "/plus.js" ||
                     path == "/profile.svg" || path == "/fredoka.woff2" || path == "/nunito.woff2")
                 {
                     var contentType = path == "/profile.svg" ? "image/svg+xml" :
@@ -263,6 +285,16 @@ namespace RetroHub.Xbox
                     return;
                 }
 
+                if (path == "/wallpaper.jpg" && catalog.Avatars != null)
+                {
+                    var wallpaper = await catalog.Avatars.TryGetItemAsync("wallpaper.jpg") as StorageFile;
+                    if (wallpaper != null && (await wallpaper.GetBasicPropertiesAsync()).Size <= 8388608)
+                    {
+                        args.Response = sender.Environment.CreateWebResourceResponse(await wallpaper.OpenReadAsync(), 200, "OK",
+                            "Content-Type: image/jpeg\r\nX-Content-Type-Options: nosniff");
+                        return;
+                    }
+                }
                 if (path.StartsWith("/avatar/", StringComparison.Ordinal) && catalog.Avatars != null &&
                     int.TryParse(path.Substring(8), NumberStyles.None, CultureInfo.InvariantCulture, out int avatar) &&
                     avatar >= 1 && avatar <= 32)
@@ -303,6 +335,32 @@ namespace RetroHub.Xbox
             }
         }
 
+        private bool polling;
+        private System.Net.Http.HttpClient lan;
+
+        // No arbitrary URLs, redirects, cookies, device identity or save credentials.
+        private async Task PollPartyAsync()
+        {
+            if (polling || !active || !visible || !catalogLoaded) return;
+            polling = true;
+            try
+            {
+                if (!JsonObject.TryParse(catalog.Extras, out var index) ||
+                    !index.TryGetValue("party", out var party)) return;
+                var url = party.GetObject().GetNamedString("url", "");
+                if (!System.Text.RegularExpressions.Regex.IsMatch(url, @"^http://192\.168\.[0-9]{1,3}\.[0-9]{1,3}:8197/$") ||
+                    !Uri.TryCreate(url, UriKind.Absolute, out var address) || address.HostNameType != UriHostNameType.IPv4) return;
+                if (lan == null) lan = new System.Net.Http.HttpClient(
+                    new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false })
+                    { Timeout = TimeSpan.FromSeconds(3), MaxResponseContentBufferSize = 65536 };
+                var text = await lan.GetStringAsync(new Uri(address, "screen"));
+                if (JsonObject.TryParse(text, out var data))
+                    Send("partyState", new JsonObject { ["state"] = data });
+            }
+            catch (Exception) { Send("partyState", new JsonObject()); }
+            finally { polling = false; }
+        }
+
         private async void OnWebMessage(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
         {
             if (args.Source != Home ||
@@ -318,6 +376,14 @@ namespace RetroHub.Xbox
                     NativeScreen.Visibility = Visibility.Collapsed;
                     UpdateInput();
                     SendCatalog();
+                    break;
+                case "party":
+                    await PollPartyAsync();
+                    break;
+                case "ambient":
+                    musicEnabled = message.GetNamedBoolean("enabled", false);
+                    if (musicEnabled && visible && active) music?.Play();
+                    else music?.Pause();
                     break;
                 case "sound":
                     PlayCue(message.GetNamedString("name", ""));
@@ -367,6 +433,7 @@ namespace RetroHub.Xbox
             Send("catalog", new JsonObject
             {
                 ["systems"] = serializedSystems,
+                ["capacity"] = JsonValue.CreateStringValue(catalog.Capacity),
                 ["extras"] = JsonValue.CreateStringValue(catalog.Extras),
                 ["avatars"] = JsonValue.CreateBooleanValue(catalog.Avatars != null),
                 ["last"] = JsonValue.CreateNumberValue(FindLastGame()),

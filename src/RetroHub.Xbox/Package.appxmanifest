@@ -46,6 +46,7 @@
     </Application>
   </Applications>
   <Capabilities>
+    <Capability Name="privateNetworkClientServer" />
     <uap:Capability Name="removableStorage" />
   </Capabilities>
 </Package>

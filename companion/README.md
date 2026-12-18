@@ -1,0 +1,15 @@
+# Festa na rede doméstica
+
+No Xbox, Menu abre a Central. Use ↑ no Início para trocar de perfil, View sobre um jogo para abrir a ficha e Y no Início para selecionar o último jogo. O histórico e as notas ficam no WebView. O tempo representa o intervalo até o retorno ao Bloom e pode incluir pausas. Os emuladores mantêm seus próprios saves.
+
+O serviço opcional usa Node 22 e uma rede doméstica confiável. Defina BLOOM_IP com o IPv4 local (192.168.x.x), BLOOM_DATA com uma pasta privada fora do repositório e BLOOM_QR com o caminho do módulo vendor/QRCode de qrcode-terminal. Use a porta padrão 8197.
+
+    node companion/prepare.cjs indice-original.cfg games.json indice-novo.cfg
+    node companion/server.mjs
+    node --test companion/*.test.mjs tests/web/*.cjs
+
+Copie o índice gerado como BloomAvatars/Bloom.cfg no SSD. Guarde uma cópia do anterior. O aplicativo aceita até 4 MiB. A mesma pasta aceita music.wav e wallpaper.jpg opcionais.
+
+O QR de convidado permite ver títulos, placar e votar por navegador. O QR de organização contém uma chave de controle da festa. Quem acessa o SSD ou troca de perfil pode vê-la. Evite compartilhar o índice e fotos da tela de organização. Para revogar, substitua a chave em BLOOM_DATA/host, regenere o índice e reinicie o serviço. A rede usa HTTP local. Não exponha a porta na internet.
+
+O monitor opcional lê health.json com checked em milissegundos, online, total e matches. Mostra uma comparação com o backup anterior e expira em dez minutos.

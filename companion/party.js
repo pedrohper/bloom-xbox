@@ -1,0 +1,66 @@
+"use strict";
+const el=id=>document.getElementById(id);
+const host=location.hash.slice(1);
+history.replaceState(null,"","/");
+if(host)document.querySelectorAll(".host").forEach(n=>n.hidden=false);
+let player=localStorage.getItem("bloom-party-id");
+if(!player){
+ player=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,"0")).join("");
+ localStorage.setItem("bloom-party-id",player);
+}
+let current,version=0,catalog=[],limit=15;
+function line(parent,text,fn,tag="p"){
+ const node=document.createElement(fn?"button":tag);node.textContent=text;
+ if(fn)node.onclick=fn;el(parent).append(node);return node;
+}
+function draw(s){
+ const {poll,tally,t,teams,ranking}=s;
+ current=s;
+ el("votes").textContent=(poll.closed?"Encerrada":"Escolha um jogo. Você pode mudar de ideia.")+" · "+tally.reduce((a,b)=>a+b,0)+" votos";
+ el("options").replaceChildren();
+ poll.choices.forEach((g,i)=>{
+  const btn=line("options",g.title+" · "+g.system+" · "+tally[i],()=>act("vote",i,poll.id));
+  btn.disabled=poll.closed;
+  btn.setAttribute("aria-pressed",String(localStorage.getItem("vote")===poll.id+":"+i));
+ });
+ el("bracket").replaceChildren();
+ for(const pair of teams)line("bracket",pair);
+ if(!t)line("bracket","Aguardando o primeiro torneio.");
+ else{
+  if(t.champion)line("bracket","Campeão · "+t.champion);
+  else{
+   line("bracket","Rodada "+t.round+" · "+t.waiting.slice(0,2).join(" × "));
+   if(host)t.waiting.slice(0,2).forEach((name,i)=>line("bracket",name+" venceu",()=>act("win",i,t.id+":"+t.results.length)));
+   if(t.waiting.length>2)line("bracket","A seguir · "+t.waiting.slice(2).join(" · "));
+   if(t.next.length)line("bracket","Classificados · "+t.next.join(" · "));
+  }
+  for(const r of [...t.results].reverse())line("bracket",r.pair.join(" × ")+" → "+r.winner);
+ }
+ el("ranking").replaceChildren();
+ for(const [name,n] of ranking)line("ranking",name+" · "+n,null,"li");
+ if(!ranking.length)line("ranking","Sem partidas registradas.");
+}
+async function act(action,value,id){
+ const v=++version;
+ try{
+  const r=await fetch(action?"/action":"/state",action?{method:"POST",headers:{"Content-Type":"application/json",...(host?{Authorization:"Bearer "+host}:{})},body:JSON.stringify({action,value,id,player})}:{});
+  const s=await r.json();
+  if(!r.ok)throw Error(s.error||"Falha ao atualizar.");
+  if(action==="vote")localStorage.setItem("vote",id+":"+value);
+  if(v===version){el("notice").textContent="";if(action||JSON.stringify(s)!==JSON.stringify(current))draw(s);}
+ }catch(e){el("notice").textContent=e.message;}
+}
+const names=()=>el("names").value.split(",").map(n=>n.trim()).filter(Boolean);
+el("new").onclick=()=>act("poll");el("close").onclick=()=>act("close");
+el("start").onclick=()=>act("start",names());el("teams").onclick=()=>act("teams",names());
+el("pairs").onclick=()=>act("start",current.teams);
+function search(){
+ const found=catalog.filter(g=>(g.title+" "+g.system).toLowerCase().includes(el("search").value.trim().toLowerCase()));
+ el("games").replaceChildren();
+ for(const g of found.slice(0,limit))line("games",g.title+" · "+g.system);
+ el("more").hidden=limit>=found.length;
+ if(!found.length)line("games","Nenhum jogo encontrado.");
+}
+el("search").oninput=()=>{limit=15;search();};el("more").onclick=()=>{limit+=15;search();};
+fetch("/games").then(r=>r.json()).then(g=>{catalog=g;search();}).catch(()=>line("games","Catálogo indisponível."));
+act();setInterval(()=>{if(!document.hidden)act();},3000);

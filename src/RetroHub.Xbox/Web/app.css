@@ -203,3 +203,38 @@ main.filtered{grid-template-columns:1fr;padding-inline:13vw}
 @media (prefers-reduced-motion:no-preference){
   html[data-motion="on"] #platforms article{transition:transform 125ms ease-out}
 }
+
+/* Console panels use the same gamepad focus and TV safe area as the library. */
+#plus{position:fixed;inset:0;z-index:4;background:radial-gradient(ellipse at 10% 25%,#3389b92b,transparent 60%),var(--canvas);display:grid;grid-template:14vh 67vh 10vh / 36vw 1fr;column-gap:4vw;padding:4vh 6vw 5vh}
+.plus-head,#plus>p{grid-column:1/-1;display:flex;align-items:center;gap:2vw}
+.plus-head h2{font:570 3vw Fredoka;max-width:62vw;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.plus-head small{flex:1;min-width:0;margin:0}
+.plus-side,.plus-list{display:flex;flex-direction:column;justify-content:center;gap:1.6vh;min-width:0}
+.plus-side{background:var(--panel);padding:2vw;border-radius:2vw;box-shadow:var(--shadow);align-items:center;text-align:center;overflow:hidden}
+.plus-side img{width:100%;height:38vh;min-height:0;object-fit:contain;border-radius:1vw}
+.plus-side p{font-size:1.55vw;line-height:1.28;overflow-wrap:anywhere;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+#plus[data-view="details"] .plus-side p{-webkit-line-clamp:8}
+.plus-item{display:flex;gap:1vw;align-items:center;padding:0 1.25vw;background:var(--panel);height:9.3vh;border-radius:1vw;min-width:0}
+.plus-item.focused{background:var(--selected)}
+.plus-item img{height:7vh;width:4vw;object-fit:contain}
+.plus-item strong{font-size:1.68vw;min-width:0}
+.plus-item small{margin:0 0 0 auto;max-width:50%;flex-shrink:0;font-size:1.35vw;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#plus>p{justify-content:flex-end;font-size:1.45vw;color:var(--soft)}
+#plus[data-view="keyboard"] .plus-list{display:grid;align-content:center;grid-template-columns:repeat(6,1fr);gap:1vw}
+#plus[data-view="keyboard"] .plus-item{justify-content:center}
+#plus:is([data-view="party"],[data-view="host"]) img{image-rendering:pixelated}
+#rest{position:fixed;inset:0;background:#05070c;z-index:8;display:grid;place-items:center}
+#rest img{width:100%;height:100vh;object-fit:contain}
+html[data-accent="Uva"]{--mint:#caa8ff;--ring:#a47aff}
+html[data-accent="Oceano"]{--mint:#77ceff;--ring:#398de5}
+html[data-accent="Coral"]{--mint:#ffa18c;--ring:#f26a57}
+html[data-contrast="Alto"]{--ink:white;--canvas:black;--soft:white;--panel:#161616;--ring:#ffeb47;--selected:#18475f;--tint:#ffeb47}
+html[data-size="Grande"] :is(.plus-item strong,#categories div,#platforms .game-preview strong,footer){font-size:1.93vw}
+html[data-background="16 bits"] body{background:repeating-linear-gradient(0deg,#8c8cd710 0 3px,transparent 3px 6px),var(--canvas)}
+html[data-background="Arcade"] body{background:linear-gradient(#9274e621 1px,transparent 1px),linear-gradient(90deg,#9274e621 1px,transparent 1px),var(--canvas);background-size:3vw 3vw}
+html[data-background="Noite"] body{background:radial-gradient(ellipse at 50% 100%,#50488788,transparent 65%),var(--canvas)}
+html[data-background="Minha foto"] body{background:linear-gradient(var(--veil),var(--veil)),url(/wallpaper.jpg) center/cover,var(--canvas)}
+@media(prefers-reduced-motion:no-preference){
+ html[data-motion="on"] #plus:not([hidden]),html[data-motion="on"] #rest img{animation:rise .22s ease-out}
+ html[data-motion="on"] header{animation:rise .38s ease-out}
+}

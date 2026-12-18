@@ -70,7 +70,7 @@ const root = document.documentElement;
 let row = 0, ready = false, statusTimer, catalogVersion = 0;
 const prefs = { theme: "dark", sound: true, motion: !matchMedia("(prefers-reduced-motion: reduce)").matches };
 try {
-  const saved = JSON.parse(localStorage.getItem("bloom-settings"));
+  const saved = JSON.parse(localStorage.getItem(scoped("bloom-settings")));
   if (saved?.theme === "light") prefs.theme = "light";
   for (const key of ["sound", "motion"]) if (typeof saved?.[key] === "boolean") prefs[key] = saved[key];
 } catch { /* Defaults remain available when storage is disabled. */ }
@@ -120,7 +120,7 @@ function settingsInput(key) {
       if (row === 5) post("diagnostics");
       return;
     }
-    try { localStorage.setItem("bloom-settings", JSON.stringify(prefs)); }
+    try { localStorage.setItem(scoped("bloom-settings"), JSON.stringify(prefs)); }
     catch { notify("Ajustes válidos só nesta sessão."); }
   }
   applyPrefs();
@@ -138,7 +138,7 @@ function icon(id) {
 }
 function loadAvatar(available) {
   hasPack = available;
-  try { avatar = Number(localStorage.getItem("avatar")); } catch { avatar = 0; }
+  try { avatar = Number(localStorage.getItem(scoped("avatar"))); } catch { avatar = 0; }
   if (!available || !Number.isInteger(avatar) || avatar < 0 || avatar > 32) avatar = 0;
   photo.onerror = () => { photo.onerror = null; photo.src = icon(0); };
   photo.src = icon(avatar);
@@ -166,7 +166,7 @@ function chooseAvatar(key) {
       document.querySelector("#hint").textContent = "Imagem indisponível. Confira a pasta no SSD.";
       return;
     }
-    try { localStorage.setItem("avatar", String(choice)); }
+    try { localStorage.setItem(scoped("avatar"), String(choice)); }
     catch { statusLine.textContent = "Não foi possível salvar o avatar."; }
     avatar = choice;
     photo.src = icon(avatar);
@@ -199,7 +199,7 @@ const positions = [0, 0, 0];
 let all = [], recent = [], favorites = [], shelf = [];
 function readKeys(name) {
   try {
-    const keys = JSON.parse(localStorage.getItem(name));
+    const keys = JSON.parse(localStorage.getItem(scoped(name)));
     if (Array.isArray(keys)) return keys.filter(key => typeof key === "string");
   } catch { /* Storage can be unavailable in WebView. */ }
   return [];
@@ -212,7 +212,7 @@ function saveKeys(name, list) {
       const known = new Set(all.map(game => game.key));
       keys.push(...readKeys(name).filter(key => !known.has(key)));
     }
-    localStorage.setItem(name, JSON.stringify(name === "recent" ? keys.slice(0, 40) : keys));
+    localStorage.setItem(scoped(name), JSON.stringify(name === "recent" ? keys.slice(0, 40) : keys));
   }
   catch { statusLine.textContent = "Não foi possível guardar a lista neste Xbox."; }
 }
@@ -284,7 +284,7 @@ function draw() {
   const empty = document.querySelector("#empty");
   empty.hidden = !!current;
   empty.textContent = !all.length ? "Conecte o SSD e pressione A para reler" :
-    page === 2 ? "Pressione X em um jogo para favoritar" : "Abra a Biblioteca com A para escolher seu primeiro jogo";
+    page === 2 ? "Pressione X em um jogo para favoritar" : "A  Biblioteca     ·     Menu  Central     ·     ↑  Perfis";
 
   const visible = new Map(Array.from(rail.children, card => [card.dataset.id, card]));
   const cards = [];
@@ -336,12 +336,15 @@ function setupExtras(raw) {
   browse.hidden = saves.hidden = true;
   let extras;
   try { extras = JSON.parse(raw); } catch { extras = null; }
+  party = extras?.party || {};
   const { tags, series, logos } = extras ?? {};
   const byPath = new Map();
   for (const g of all) {
     const folder = g.key.split("|")[0];
     const name = folder + "|" + g.key.split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
     byPath.set(name, g);
+    g.search = fold(g.name);
+    g.controls = extras?.tips?.[name];
     g.tags = Array.isArray(tags?.[name]) ? tags[name] : [];
   }
   const systemsList = systems.map((s,index) => {
@@ -350,7 +353,7 @@ function setupExtras(raw) {
     return { ...s, index, folder, logo: typeof logo === "string" && logo.startsWith("data:image/svg+xml;base64,") ? logo : null };
   }).sort((a,b) => b.games.length - a.games.length);
   const franchises = Array.isArray(series) ? series.slice(0,80).map((name,i) => ({
-    name: name?.name ?? name, image:name?.image, games: all.filter(g => Array.isArray(g.tags[2]) && g.tags[2].includes(i))
+    name: name?.name ?? name, image:name?.image, games: all.filter(g => Array.isArray(g.tags[2]) && g.tags[2].includes(i)).sort((a,b)=>(a.year||9999)-(b.year||9999))
   })).filter(s => s.games.length) : [];
   groups = [
     { name:"Todos", games:all },
@@ -541,20 +544,18 @@ function dockInput(key) {
   if (key === "a") {
     switch (shortcut) {
       case 0: openSaves(); break;
-      case 1:
-        if (!all.length) return rescan();
-        selectGame(all[Math.floor(Math.random() * all.length)].id);
-        changePage(1);
-        break;
+      case 1: return showPanel("filter",{players:selectedProfile()?2:0});
       case 2: return chooseAvatar("view");
       case 3: openBrowse(); break;
       case 4: help.hidden = false; break;
-      case 5: return settingsInput("menu");
+      case 5: return showPanel("center");
     }
   }
   draw();
 }
 function handleInput(key) {
+  if (resetIdle()) return;
+  if (trail.length) return panelInput(key);
   if (!browse.hidden) return browseInput(key);
   if (!saves.hidden) return savesInput(key);
   if (!help.hidden) {
@@ -566,6 +567,11 @@ function handleInput(key) {
     return;
   }
   if (!ready) return;
+  if (avatars.hidden && preferences.hidden) {
+    if (key === "menu") return showPanel("center");
+    if (key === "view" && shortcut < 0 && currentGame() && (page !== 1 || area === "games")) return openCard(currentGame());
+    if (key === "up" && shortcut < 0 && page !== 1) return showPanel("profiles");
+  }
   if (!avatars.hidden || key === "view" && preferences.hidden) {
     sound(key === "view" && avatars.hidden ? "user" : key === "b" ? "back" : key === "a" ? "open" : "move");
     return chooseAvatar(key);
@@ -579,7 +585,12 @@ function handleInput(key) {
   if (key === "a" && (page === 1 ? games().length : shelf.length)) sound("open");
   if (key === "b") sound("back");
   if (key === "x" && (page === 1 ? area === "games" && games().length : shelf.length)) sound("star");
-  if (key === "y") { sound("tab"); return post("last"); }
+  if (key === "y") {
+    sound("tab");
+    if (!recent.length) return notify("Sem recentes neste perfil.");
+    resume(recent[0].id);
+    return draw();
+  }
   if (key === "lb" || key === "rb") { subset = null; changePage(page === 0 ? 2 : 0); }
   else if (page === 1) {
     if (key === "b" && (area === "systems" || subset)) { subset = null; changePage(returnPage); openBrowse(true); return; }
@@ -673,7 +684,7 @@ function render() {
   document.querySelector("#system-count").textContent = systems.length > visibleSystems ?
     (systemIndex + 1) + " de " + systems.length + " sistemas" : "";
   gameName.textContent = game?.name ?? (systems.length ? "Nenhum jogo neste sistema." : "");
-  position.textContent = game ? (gameIndex + 1) + " / " + games().length : "";
+  position.textContent = game ? (game.year ? game.year + "  ·  " : "") + (gameIndex + 1) + " / " + games().length : "";
 }
 
 // The native window owns focus and polls the controller. Browser key events have no actions.
@@ -699,25 +710,42 @@ bridge.addEventListener("message", ({ data }) => {
       area = systems[0]?.games.length ? "games" : "systems";
       all = systems.flatMap(s => s.games.map(g => Object.assign(g, { system: s.name })));
       setupExtras(data.extras);
+      capacity = data.capacity || "";
+      live = null;
       const lookup = new Map(all.map(g => [g.key, g]));
       recent = readKeys("recent").map(k => lookup.get(k)).filter(Boolean);
       favorites = readKeys("favorites").map(k => lookup.get(k)).filter(Boolean);
-      resume(data.last);
+      refreshProfile();
+      closePanel();
+      resume(recent[0]?.id ?? (profile === "Pedro" && readValue("active-profile", null) === null ? data.last : -1));
+      ambient();
+      resetIdle();
       notify(data.message);
       draw();
       break;
     case "launched":
+      startSession(data.id);
       resume(data.id);
       notify("");
       draw();
       break;
     case "select":
-      if (data.id >= 0) resume(data.id);
+      finishSession();
+      if (data.id >= 0 && recent[0]?.id === data.id) resume(data.id);
       if (data.id >= 0) diagnostics.hidden = true;
       notify(data.message);
       draw();
       break;
+    case "partyState":
+      live = data.state || null;
+      if (["score","network"].includes(trail.at(-1)?.kind)) renderPanel();
+      break;
+    case "active":
+      if (data.active) { finishSession(); resetIdle(); }
+      else { clearTimeout(idle); clearInterval(slide); }
+      break;
     case "status":
+      if (trail.length) closePanel();
       notify(data.message);
       break;
     case "diagnostics":

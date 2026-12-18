@@ -35,6 +35,9 @@ namespace RetroHub.Core
         public string Name { get; }
         public string RomPath { get; }
         public string CoverPath { get; }
+        public string Description { get; internal set; }
+        public string Developer { get; internal set; }
+        public int Year { get; internal set; }
         public string Key => System.Folder + "|" + RomPath;
     }
 
@@ -93,7 +96,15 @@ namespace RetroHub.Core
                 var cover = LibraryPaths.Cover(thumbnail);
                 if (thumbnail.Length > 0 && cover == null)
                     ignored++;
-                games.Add(new Game(system, name, rom, cover));
+                var date = Field(entry, "releasedate");
+                var description = Field(entry, "desc");
+                var developer = Field(entry, "developer");
+                games.Add(new Game(system, name, rom, cover)
+                {
+                    Year = date.Length >= 4 && int.TryParse(date.Substring(0, 4), out var year) && year >= 1950 && year <= 2100 ? year : 0,
+                    Developer = developer.Length <= 100 ? developer : "",
+                    Description = description.Length > 340 ? description.Substring(0, 340) + "…" : description
+                });
             }
             return games;
         }

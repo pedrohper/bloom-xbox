@@ -27,6 +27,17 @@ namespace RetroHub.Tests
             """;
 
         [Fact]
+        public void OptionalGameMetadataIsBounded()
+        {
+            var xml = Games.Replace("<name>Outro</name>", "<name>Outro</name><releasedate>19961201</releasedate><developer>Studio</developer><desc>" + new string('a', 500) + "</desc>");
+            var games = Catalog.ReadGames(Catalog.ReadSystems(Systems)[0], xml, out _);
+            Assert.Equal(0, games[0].Year);
+            Assert.Equal(1996, games[1].Year);
+            Assert.Equal("Studio", games[1].Developer);
+            Assert.Equal(341, games[1].Description.Length);
+        }
+
+        [Fact]
         public void ReadsTheFullLibraryOnceAndKeepsSafePaths()
         {
             Catalog.ReadMarker("""

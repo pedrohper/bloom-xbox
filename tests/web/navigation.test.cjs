@@ -13,7 +13,7 @@ const context = vm.createContext({
   document: stub, window: {chrome: {webview: stub}, addEventListener: stub},
   matchMedia: stub, setInterval: stub, localStorage: stub
 });
-vm.runInContext(fs.readFileSync(path.join(__dirname, "../../src/RetroHub.Xbox/Web/app.js"), "utf8"), context);
+for (const file of ["plus.js","app.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "../../src/RetroHub.Xbox/Web",file), "utf8"), context);
 const {gridMove, displayTitle} = context;
 
 test("platforms stop at row edges and handle a partial last row", () => {
@@ -30,4 +30,14 @@ test("short titles keep translations and editions", () => {
   assert.equal(displayTitle("Mario (Europe) (En,Fr,De)"), "Mario");
   assert.equal(displayTitle("DK (PT-BR)"), "DK (PT-BR)");
   assert.equal(displayTitle("Game (Rev 1)"), "Game (Rev 1)");
+});
+test("profile isolation preserves the original storage for Pedro", () => {
+  for(const name of ["Festa","Ronaldo","Gustavo","Pedro"]) {
+    assert.equal(vm.runInContext('profile="'+name+'"; scoped("recent")',context),name==="Pedro"?"recent":name+":recent");
+  }
+});
+test("recap counts distinct games and completed minutes within the year",()=>{
+  const s={key:"a",start:new Date(2025,5,1).getTime(),duration:60000};
+  const summary=context.yearSummary([s,s,{...s,key:"b",duration:0},{...s,start:0}],2025);
+  assert.deepEqual([summary.total,summary.distinct,summary.minutes],[3,2,"2 min"]);
 });

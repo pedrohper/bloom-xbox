@@ -1,0 +1,343 @@
+"use strict";
+
+// Pedro keeps the original WebView storage keys on upgrade.
+const profiles = ["Pedro", "Ronaldo", "Gustavo", "Festa"];
+function readValue(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+}
+let profile = profiles.includes(readValue("active-profile")) ? readValue("active-profile") : profiles[0];
+const scoped = key => profile === profiles[0] ? key : profile + ":" + key;
+function remember(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); }
+  catch { notify("Sem espaço para gravar. Ajustes válidos nesta sessão."); }
+}
+const fold = text => text.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+const panel = () => document.querySelector("#plus");
+let trail = [], records = {}, sessions = [], idle, slide, query = "";
+let styles = {}, party = {}, activeSession, capacity = "", live = null;
+function pollPanel() {
+  if (!document.hidden && party.url && ["score","network"].includes(trail.at(-1)?.kind)) post("party");
+}
+setInterval(pollPanel,5000);
+const currentGame = () => page === 1 ? games()[gameIndex] : shelf[cursor];
+const entryFor = g => records[g.key] ?? {};
+const selectedProfile = () => profile === "Festa";
+function refreshProfile() {
+  records = readValue(scoped("records"), {});
+  sessions = readValue(scoped("sessions"), []);
+  styles = readValue(scoped("style"), {});
+  for (const k of ["accent","background","contrast","size"]) root.dataset[k] = styles[k] || "";
+  photo.alt = profile;
+  photo.parentElement.title = profile;
+  applyPrefs();
+}
+function switchProfile(name) {
+  finishSession();
+  profile = name;
+  remember("active-profile", name);
+  Object.assign(prefs,{theme:"dark",sound:true,motion:!matchMedia("(prefers-reduced-motion: reduce)").matches},readValue(scoped("bloom-settings"),{}));
+  const map = new Map(all.map(g=>[g.key,g]));
+  const load = k => readKeys(k).map(key=>map.get(key)).filter(Boolean);
+  recent = load("recent");
+  favorites = load("favorites");
+  loadAvatar(hasPack);
+  refreshProfile();
+  ambient();
+  resetIdle();
+  groups[3].games = favorites;
+  subset = null;
+  positions.fill(0);
+  changePage(0);
+  cursor = 0;
+  closePanel();
+  draw();
+  if (selectedProfile()) showPanel("party");
+  else notify("Perfil de " + profile);
+}
+function startSession(id) {
+  const game = all.find(g=>g.id===id);
+  if (!game) return;
+  const item = {key:game.key, start:Date.now()};
+  sessions.unshift(item);
+  sessions.length = Math.min(sessions.length,500);
+  activeSession = item;
+  records[game.key] = {...entryFor(game), launches:(entryFor(game).launches||0)+1};
+  remember(scoped("records"), records);
+  remember(scoped("sessions"), sessions);
+  closePanel();
+}
+function finishSession() {
+  if (!activeSession) return;
+  const elapsed = Date.now()-activeSession.start;
+  if (elapsed > 0 && elapsed < 12*3600000) activeSession.duration = elapsed;
+  activeSession = null;
+  remember(scoped("sessions"),sessions);
+}
+function closePanel() {
+  trail = [];
+  panel().hidden = true;
+  panel().replaceChildren();
+}
+function showPanel(kind, data, index=0) {
+  trail.push({kind,data,index});
+  pollPanel();
+  renderPanel();
+}
+function popPanel() {
+  trail.pop();
+  if (trail.length) renderPanel();
+  else closePanel();
+}
+function openCard(game) {
+  if (game) showPanel("card",game);
+}
+function setStyle(k,v) {
+  styles[k]=v;
+  remember(scoped("style"),styles);
+  refreshProfile();
+  renderPanel();
+}
+function updateRecord(game, patch) {
+  records[game.key] = {...entryFor(game),...patch};
+  remember(scoped("records"),records);
+  renderPanel();
+}
+const pickOne = values => values[Math.floor(Math.random()*values.length)];
+const genreOf = g => g.tags[1] || g.genre || "Outros";
+const dateOf = t => new Date(t).toLocaleDateString("pt-BR");
+const lengthOf = ms => Math.round(ms/60000) + " min";
+function yearSummary(list,year) {
+  const yearly = list.filter(s=>new Date(s.start).getFullYear()===year);
+  const counts = new Map();
+  for (const s of yearly) counts.set(s.key,(counts.get(s.key)||0)+1);
+  return {total:yearly.length,distinct:counts.size,minutes:lengthOf(yearly.reduce((v,s)=>v+(s.duration||0),0)),
+    ranking:[...counts].sort((a,b)=>b[1]-a[1])};
+}
+function filteredGames(filter) {
+  const needle = fold(filter.query || "");
+  return all.filter(g=>(!needle || g.search.includes(needle)) &&
+    (!filter.system || g.system===filter.system) && (!filter.genre || genreOf(g)===filter.genre)
+    && (!filter.players || g.tags[0]>=filter.players));
+}
+function renderPanel() {
+  const state=trail.at(-1), {kind,data}=state;
+  const host=panel();
+  host.hidden=false;
+  host.dataset.view=kind;
+  const head=label("div",""), side=label("div",""), list=label("div",""), foot=label("p","");
+  head.className="plus-head"; side.className="plus-side"; list.className="plus-list";
+  host.replaceChildren(head,side,list,foot);
+  const actions=[];
+  const add=(name,action,sub="",art="")=>actions.push({name,action,sub,art});
+  const title=(name,note="")=>head.append(label("h2",name),label("small",note));
+  const text=(value)=>side.append(label("p",value));
+  const hero=(src)=>{const img=artwork(src);img.onerror=()=>img.remove();side.append(img);};
+  const cover=g=>g.cover?"/cover/"+g.id+"?v="+catalogVersion:"";
+  const gameRow=(g,note=g.system)=>add(displayTitle(g.name),()=>openCard(g),note,cover(g));
+  const goto=(name,key,sub="")=>add(name,()=>showPanel(key),sub);
+  const cycle=(name,values,current,save)=>add(name,d=>save(values[(values.indexOf(current)+d+values.length)%values.length]),current===0?"Sem nota":String(current||"Todos"));
+  let width=1, size=6;
+  foot.textContent="↑ ↓  Escolher       A  Confirmar       B  Voltar";
+  if (kind==="center") {
+    title("Central",profile);
+    hero(icon(avatar)); text("↑ na tela inicial troca de perfil.");
+    goto("Perfis","profiles"); add("Buscar e filtrar",()=>showPanel("filter",{}));
+    goto("Minha coleção","personal"); goto("Festa","party");
+    goto("Personalizar","style"); goto("Sistema e ajustes","network");
+  } else if (kind==="profiles") {
+    title("Quem vai jogar?", "Favoritos e histórico individuais");
+    text("Os saves dos emuladores são compartilhados neste Xbox.");
+    for(const name of profiles) {
+      const id=Number(readValue(name==="Pedro"?"avatar":name+":avatar",0));
+      add(name,()=>switchProfile(name),name===profile?"Em uso":name==="Festa"?"Multiplayer":"",icon(hasPack&&id>=1&&id<=32?id:0));
+    }
+    add("Editar meu avatar",()=>{closePanel();chooseAvatar("view");});
+  } else if (kind==="style") {
+    title("Personalizar",profile); hero(icon(avatar)); text("As preferências ficam neste perfil.");
+    foot.textContent="← →  Alterar       A  Avançar       B  Voltar";
+    for(const [k,name,opts] of [
+      ["accent","Destaque",["Menta","Uva","Oceano","Coral"]],
+      ["background","Fundo",["Original","16 bits","Arcade","Noite","Minha foto"]],
+      ["contrast","Contraste",["Padrão","Alto"]],["size","Texto",["Padrão","Grande"]],
+      ["idle","Descanso",["Desligado","2 min","5 min","10 min"]],
+      ["music","Música ambiente",["Desligada","Ligada"]]
+    ]) cycle(name,opts,styles[k]||opts[0],v=>{setStyle(k,v);ambient();});
+    text("Para usar sua foto ou música, coloque wallpaper.jpg ou music.wav em BloomAvatars.");
+  } else if (kind==="filter") {
+    title("Buscar e sortear","Ajuste com ← →");
+    const found=filteredGames(data);
+    text(found.length.toLocaleString("pt-BR")+" jogos");
+    text("O sorteio usa todos os filtros ativos.");
+    add("Nome do jogo",()=>{query=data.query||"";showPanel("keyboard",data);},data.query||"Digitar");
+    for(const [key,name,opts] of [["system","Plataforma",systems.map(s=>s.name)],["genre","Gênero",[...new Set(all.map(genreOf))].sort()],["players","Mínimo de jogadores",[2,3,4,5,6,8]]])
+      cycle(name,["",...opts],data[key]||"",v=>{data[key]=v;renderPanel();});
+    add("Mostrar resultados",()=>{if(found.length)showPanel("results",found);},String(found.length));
+    add("Sortear jogo",()=>openCard(pickOne(found)));
+  } else if(kind==="keyboard") {
+    title("Buscar",query+"▏");
+    const found=filteredGames({...data,query});
+    text(found.length+" resultados"); for (const g of found.slice(0,4)) text(displayTitle(g.name));
+    width=6;size=36;
+    for(const ch of "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") add(ch,()=>{if(query.length<40)query+=ch;renderPanel();});
+    foot.textContent="A  Digitar      X  Apagar      RB  Espaço      Y  Aplicar      B  Cancelar";
+  } else if(kind==="results") {
+    title("Resultados",data.length.toLocaleString("pt-BR")+" jogos");
+    const game=data[state.index]; if(game?.cover)hero(cover(game)); if(game) text(game.name);
+    // Only allocate the visible actions in large result sets.
+    const first=Math.floor(state.index/size)*size;
+    actions.length=first;
+    for(const g of data.slice(first,first+size))gameRow(g);
+    actions.length=data.length;
+  } else if(kind==="card") {
+    const g=data,rec=entryFor(g),capture=saved.find(s=>s.game===g)?.history[0]?.thumb;
+    title(displayTitle(g.name),[g.system,g.year,genreOf(g),g.tags[0]?g.tags[0]+"P":"",g.developer].filter(Boolean).join("  ·  "));
+    if(g.cover)hero(cover(g));
+    if(g.description)text(g.description);
+    text([g.core,rec.launches?rec.launches+" aberturas":"",rec.rating?rec.rating+" / 5":""].filter(Boolean).join("  ·  "));
+    add("Jogar",()=>post("launch",{id:g.id}));
+    add(favorites.includes(g)?"Remover dos favoritos":"Favoritar",()=>{toggleFavorite(g);draw();renderPanel();});
+    cycle("Progresso",["Sem marca","Quero jogar","Jogando","Zerado"],rec.stage||"Sem marca",stage=>updateRecord(g,{stage}));
+    cycle("Avaliação",[0,1,2,3,4,5],rec.rating||0,rating=>updateRecord(g,{rating}));
+    add("Controles e detalhes",()=>showPanel("details",g));
+    if(capture)add("Ver capturas",()=>showPanel("album",saved.find(s=>s.game===g).history.filter(h=>h.thumb)));
+  } else if(kind==="details") {
+    title("Detalhes",data.system);
+    if(data.cover)hero(cover(data));
+    text(data.name);text(data.core||"");text(data.controls || "Consulte o mapeamento no menu do emulador.");
+    text(data.description||"");add("Voltar",popPanel);
+  } else if(kind==="personal") {
+    title("Minha coleção",profile);hero(icon(avatar));text(sessions.length+" aberturas registradas");
+    for(const stage of ["Quero jogar","Jogando","Zerado"]) {
+      const games=all.filter(g=>entryFor(g).stage===stage);
+      add(stage,()=>{if(games.length)showPanel("results",games);},String(games.length));
+    }
+    goto("Histórico e retrospectiva","history");goto("Máquina do tempo","years");
+    add("Álbum de memórias",()=>showPanel("album",saved.flatMap(s=>s.history.filter(h=>h.thumb).map(h=>({...h,name:s.game.name})))));
+  } else if(kind==="history") {
+    const year=state.year??new Date().getFullYear(),stats=yearSummary(sessions,year);
+    title("Retrospectiva "+year,"LB / RB muda o ano");
+    text(stats.total+" aberturas · "+stats.distinct+" jogos");text(stats.minutes+" fora do Bloom em sessões com retorno.");
+    const map=new Map(all.map(g=>[g.key,g]));
+    const best=map.get(stats.ranking[0]?.[0]);
+    if(best){if(best.cover)hero(cover(best));text("Mais aberto · "+displayTitle(best.name));}
+    for(const s of sessions.filter(s=>new Date(s.start).getFullYear()===year)) {
+      const g=map.get(s.key);if(g)gameRow(g,stamp(s.start)+(s.duration?" · "+lengthOf(s.duration):""));
+    }
+  } else if(kind==="years") {
+    title("Máquina do tempo","Jogos com ano conhecido");
+    const years=new Map();
+    for(const g of all)if(g.year){if(!years.has(g.year))years.set(g.year,[]);years.get(g.year).push(g);}
+    for(const [y,games] of [...years].sort(([a],[b])=>a-b))add(String(y),()=>showPanel("results",games),games.length+" jogos");
+    const first=years.get(Number(actions[state.index]?.name))?.[0];if(first?.cover)hero(cover(first));
+    text("Datas extraídas do catálogo local.");
+  } else if(kind==="album") {
+    title("Álbum de memórias","Capturas dos saves compartilhados");
+    if(data.length)hero(data[state.index].thumb);
+    data.forEach((h,i)=>add(h.name||stamp(h.date),()=>{state.index=i;renderPanel();},h.name?stamp(h.date):"",h.thumb));
+  } else if(kind==="party") {
+    title("Festa","Multiplayer local");
+    const pool=all.filter(g=>g.tags[0]>=2);
+    if(party.qr){hero(party.qr);text("Entre pelo celular no Wi-Fi da casa.");text(party.url);}
+    else text("Conecte o SSD com o índice da festa para usar o celular.");
+    add("Sortear multiplayer",()=>openCard(pickOne(pool)),pool.length+" jogos");
+    add("Escolher número de jogadores",()=>showPanel("filter",{players:2}));
+    add("Desafio surpresa",()=>{state.challenge=pickOne(["Quem vencer passa o controle.","Duplas trocam de parceiro a cada rodada.","Melhor de três, sem repetir personagem.","Quem perdeu escolhe a próxima pista."]);renderPanel();});
+    if(state.challenge)text(state.challenge);
+    if(party.url)goto("Placar e votação","score");
+    if(!selectedProfile() && party.host)add("Organizar pelo celular",()=>showPanel("host"));
+  } else if(kind==="network") {
+    title("Sistema",capacity||"Armazenamento local");
+    text(all.length.toLocaleString("pt-BR")+" jogos em "+systems.length+" plataformas");
+    text(live?"Festa conectada":"Festa sem conexão confirmada");
+    text(snapshot?"Índice de saves do SSD · "+snapshot:"Sem índice de saves");
+    const sync=live?.health;
+    text(sync?.online?"WebDAV · "+sync.matches+"/"+sync.total+" arquivos iguais ao último backup do Xbox · "+stamp(sync.checked):"WebDAV sem verificação recente");
+    text("A comparação usa o backup, sem ler o console ao vivo.");
+    add("Tema, sons e animações",()=>{closePanel();settingsInput("menu");});
+    add("Diagnóstico do Xbox",()=>{closePanel();post("diagnostics");});
+    add("Reler SSD",()=>{closePanel();rescan();});
+    add("Verificação da biblioteca",()=>showPanel("audit"));
+    goto("Conquistas e retomada","resume");
+  } else if(kind==="audit") {
+    title("Verificação local","Catálogo do SSD");
+    const missing=all.filter(g=>!g.cover);
+    text(missing.length+" jogos sem capa registrada");
+    text("A lista verifica referências. A abertura no emulador depende do núcleo e dos arquivos do jogo.");
+    if(party.audit)for(const note of party.audit)text(note);
+    if(missing.length)add("Ver jogos sem capa",()=>showPanel("results",missing));
+    add("Voltar",popPanel);
+  } else if(kind==="resume") {
+    title("Saves e conquistas","RetroArch");
+    text("Conquistas · Entre na sua conta RetroAchievements em Configurações › Conquistas do RetroArch.");
+    text("Para retomar um estado, abra o jogo e use Carregar estado no menu rápido, se disponível. O modo Hardcore pode impedir o carregamento.");
+    add("Abrir Saves",()=>{closePanel();openSaves();});
+    if(recent[0])add("Reabrir último jogo",()=>openCard(recent[0]),displayTitle(recent[0].name));
+  } else if(kind==="score") {
+    title("Festa ao vivo",live?"Atualização a cada 5 s":"Aguardando servidor");
+    if(live && Array.isArray(live.ranking) && Array.isArray(live.poll?.choices) && Array.isArray(live.tally) &&
+       live.ranking.every(Array.isArray) && live.poll.choices.every(g=>typeof g?.title==="string") &&
+       (live.t?.waiting==null || Array.isArray(live.t.waiting))){
+      text(live.t?.champion?"Campeão · "+live.t.champion:live.t?.waiting?.slice(0,2).join(" × ")||"Sem torneio em andamento");
+      for(const [i,pair] of live.ranking.slice(0,4).entries())text((i+1)+" · "+pair[0]+" · "+pair[1]+" vitórias");
+      text(live.poll.closed?"Votação encerrada":"Votação aberta");
+      live.poll.choices.slice(0,5).forEach((g,i)=>{
+        const matches=all.filter(item=>item.system===g.system && (fold(displayTitle(item.name))===fold(g.title)||fold(item.key.split(/[\\/]/).pop().split(" (")[0].replace(/\.[^.]+$/,""))===fold(g.title)));
+        add(g.title,()=>{if(matches.length)openCard(matches[0]);else showPanel("filter",{query:g.title});},String(live.tally[i]||0)+" votos");
+      });
+    }else add("Tentar novamente",pollPanel);
+  } else if(kind==="host") {
+    title("Anfitrião","Mostre este código só a quem vai organizar");
+    hero(party.host);text("Controle as votações e o torneio pelo celular.");
+    add("Fechar",popPanel);
+  }
+  state.actions=actions;state.size=size;state.width=width;
+  state.index=Math.max(0,Math.min(actions.length-1,state.index));
+  const start=Math.floor(state.index/size)*size;
+  if (!actions.length)list.append(label("p","Nada por aqui ainda. Pressione B para voltar."));
+  for(const [i,a] of actions.slice(start,start+size).entries()){
+    const item=label("div","");item.className="plus-item";
+    if(a.art){const img=artwork(a.art);img.onerror=()=>img.remove();item.append(img);}
+    item.append(label("strong",a.name));if(a.sub)item.append(label("small",a.sub));
+    item.classList.toggle("focused",start+i===state.index);list.append(item);
+  }
+  if(actions.length>size)foot.textContent="LT / RT  Página     "+(state.index+1)+" / "+actions.length+"     "+foot.textContent;
+}
+function panelInput(key) {
+  const s=trail.at(-1);
+  if(key==="b") {sound("back");return popPanel();}
+  if(key==="menu")return closePanel();
+  if(s.kind==="keyboard"){
+    if(key==="x")query=query.slice(0,-1);
+    if(key==="rb"&&query.length<40)query+=" ";
+    if(key==="y"){s.data.query=query.trim();return popPanel();}
+  }
+  if(s.kind==="history" && (key==="lb"||key==="rb")){
+    s.year=Math.min(new Date().getFullYear(),(s.year??new Date().getFullYear())+(key==="lb"?-1:1));s.index=0;
+  }
+  const item=s.actions[s.index];
+  if(item && (key==="a" || (item.action.length && ["left","right"].includes(key)))) {
+    sound("open");return item.action(key==="left"?-1:1);
+  }
+  if(s.actions.length && ["lt","rt"].includes(key))s.index=Math.max(0,Math.min(s.actions.length-1,s.index+(key==="lt"?-s.size:s.size)));
+  else s.index=gridMove(s.index,s.actions.length,s.width,key);
+  sound("move");renderPanel();
+}
+function ambient() {
+  post("ambient",{enabled:styles.music==="Ligada",wallpaper:styles.background==="Minha foto"});
+}
+function resetIdle() {
+  clearTimeout(idle);clearInterval(slide);
+  const screen=document.querySelector("#rest");
+  const wasOpen=!screen.hidden;
+  screen.hidden=true;screen.replaceChildren();
+  const minutes=parseInt(styles.idle,10);
+  if(minutes && !document.hidden)idle=setTimeout(()=>{
+    if(trail.length || !avatars.hidden || !preferences.hidden || !diagnostics.hidden || !ready || document.hidden)return;
+    const images=saved.flatMap(s=>s.history.filter(h=>h.thumb).map(h=>h.thumb));
+    if(!images.length)return;
+    let n=0;
+    const next=()=>screen.replaceChildren(artwork(images[n++%images.length]));
+    screen.hidden=false;next();slide=setInterval(next,12000);
+  },minutes*60000);
+  return wasOpen;
+}

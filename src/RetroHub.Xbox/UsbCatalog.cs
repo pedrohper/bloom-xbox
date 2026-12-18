@@ -15,6 +15,7 @@ namespace RetroHub.Xbox
         private StorageFolder library;
         public StorageFolder Avatars { get; private set; }
         public string Extras { get; private set; } = "";
+        public string Capacity { get; private set; } = "";
         public char Drive { get; private set; }
         public string Unit { get; private set; } = "SSD não encontrado";
         public string Issue { get; private set; }
@@ -23,6 +24,7 @@ namespace RetroHub.Xbox
 
         public async Task LoadAsync()
         {
+            Capacity = "";
             Systems.Clear();
             Games.Clear();
             Issue = null;
@@ -66,6 +68,13 @@ namespace RetroHub.Xbox
                         }
                         catch (Exception) { Extras = ""; }
                     }
+                    try
+                    {
+                        var props = await device.Properties.RetrievePropertiesAsync(new[] { "System.FreeSpace", "System.Capacity" });
+                        if (props["System.FreeSpace"] is ulong free && props["System.Capacity"] is ulong total)
+                            Capacity = (free >> 30) + " GiB livres de " + (total >> 30) + " GiB";
+                    }
+                    catch (Exception) { Capacity = ""; }
                     Drive = drivePath[0];
                     Issue = null;
                     await ReadGamesAsync(systems);

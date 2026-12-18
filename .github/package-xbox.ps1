@@ -47,12 +47,12 @@ if ($family.Name -ne 'Windows.Universal' -or $family.MinVersion -ne '10.0.19041.
 $protocols = @($manifest.SelectNodes("//*[local-name()='Protocol']") | ForEach-Object { $_.Name })
 $capabilities = @($manifest.SelectNodes("//*[local-name()='Capability']") | ForEach-Object { $_.Name })
 $types = @($manifest.SelectNodes("//*[local-name()='FileType']") | ForEach-Object { $_.InnerText } | Sort-Object)
-if (($protocols -join ',') -cne 'retrohub' -or ($capabilities -join ',') -cne 'removableStorage' -or
+if (($protocols -join ',') -cne 'retrohub' -or ($capabilities -join ',') -cne 'privateNetworkClientServer,removableStorage' -or
     ($types -join ',') -cne '.cfg,.jpg,.png,.wav,.xml') {
     throw 'Os protocolos, recursos ou extensões declarados no manifesto diferem da configuração.'
 }
 
-foreach ($required in @('AppxSignature.p7x','RetroHub.Xbox.exe','Web/index.html','Web/app.js','Web/app.css')) {
+foreach ($required in @('AppxSignature.p7x','RetroHub.Xbox.exe','Web/index.html','Web/app.js','Web/plus.js','Web/app.css')) {
     if (!(Test-Path "$unpacked/$required" -PathType Leaf)) { throw "Arquivo ausente do pacote: $required" }
 }
 if (Get-ChildItem $unpacked -Recurse -File -Include *.pfx,*.snk) { throw 'Chave privada encontrada no pacote.' }
