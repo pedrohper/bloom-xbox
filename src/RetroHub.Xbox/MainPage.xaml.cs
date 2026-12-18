@@ -445,6 +445,7 @@ namespace RetroHub.Xbox
         private void RefreshDiagnostics()
         {
             var version = Package.Current.Id.Version;
+            var last = FindLastGame();
             var details = new[]
             {
                 "App: " + version.Major + "." + version.Minor + "." + version.Build + "." + version.Revision,
@@ -453,6 +454,8 @@ namespace RetroHub.Xbox
                 "Sistemas: " + catalog.Systems.Count,
                 "Jogos: " + catalog.Games.Count,
                 "Controle: " + (input.Connected ? "conectado" : "não encontrado"),
+                "Comando do último jogo: " + (last < 0 ? "nenhuma" :
+                    Uri.UnescapeDataString(LaunchLink.Create(catalog.Drive, catalog.Games[last]).OriginalString)),
                 "Último erro: " + (nativeError ?? lastError ?? "nenhum")
             };
             if (nativeError != null)

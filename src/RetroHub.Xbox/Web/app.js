@@ -218,7 +218,12 @@ function resume(id) {
   changePage(0);
   cursor = 0;
 }
+const dock = document.querySelector("#dock");
+const help = document.querySelector("#help");
+let shortcut = -1, returnPage = 0;
 function changePage(index) {
+  shortcut = -1;
+  if (index === 1 && page !== 1) returnPage = page;
   positions[page] = cursor;
   page = index;
   cursor = positions[page];
@@ -247,7 +252,10 @@ function toggleFavorite(game) {
 function draw() {
   library.hidden = page !== 1;
   home.hidden = page === 1;
-  tabs.forEach((tab, i) => tab.classList.toggle("active", i === page));
+  tabs.forEach((tab, i) => tab.classList.toggle("active", page === i * 2));
+  dock.hidden = page === 1;
+  Array.from(dock.children).forEach((button, i) => button.classList.toggle("focused", shortcut === i));
+  caption.classList.toggle("tip", shortcut >= 0);
   const browsingSystems = page === 1 && area === "systems";
   const selected = page === 1 ? games()[gameIndex] : shelf[cursor];
   document.querySelector("#jump").hidden = page !== 1 || games().length <= visibleGames;
@@ -271,18 +279,24 @@ function draw() {
   empty.classList.toggle("heart", page === 2);
   const visible = new Map(Array.from(rail.children, card => [card.dataset.id, card]));
   const cards = [];
-  for (let offset = -3; offset <= 3; offset++) {
-    const game = shelf[shelf.length >= 7 ? (cursor + offset + shelf.length) % shelf.length : cursor + offset];
+  for (let offset = -1; offset <= 4; offset++) {
+    const game = shelf[shelf.length >= 6 ? (cursor + offset + shelf.length) % shelf.length : cursor + offset];
     if (!game) continue;
     const prior = visible.get(String(game.id));
     const tile = prior && Math.abs(Number(prior.dataset.offset) - offset) <= 1 ? prior : makeTile(game);
     tile.dataset.offset = offset;
-    tile.classList.toggle("focused", offset === 0);
+    tile.classList.toggle("focused", offset === 0 && shortcut < 0);
     cards.push(tile);
   }
   if (rail.children.length !== cards.length || cards.some(card => !card.isConnected)) {
     for (const card of visible.values()) if (!cards.includes(card)) card.remove();
     for (const card of cards) if (!card.isConnected) rail.append(card);
+  }
+  if (shortcut >= 0) {
+    caption.firstElementChild.classList.remove("heart");
+    caption.firstElementChild.textContent = dock.children[shortcut].getAttribute("aria-label");
+    caption.lastElementChild.textContent = "";
+    return;
   }
   caption.firstElementChild.textContent = current?.name ?? (page === 2 ? "Sem favoritos ainda" : "Biblioteca vazia");
   caption.firstElementChild.classList.toggle("heart", favorites.includes(current));
@@ -290,7 +304,35 @@ function draw() {
     [current.system, recent.includes(current) ? "Jogar novamente" : "", (cursor + 1) + " / " + shelf.length].filter(Boolean).join("  ·  ") :
     page === 2 ? "Pressione X em um jogo para guardar aqui." : "Conecte o SSD e pressione A para procurar os jogos.";
 }
+function dockInput(key) {
+  if (key === "up" || key === "b") shortcut = -1;
+  if (key === "left" || key === "right") shortcut = (shortcut + (key === "left" ? 5 : 1)) % 6;
+  sound(key === "a" ? "open" : key === "b" ? "back" : "move");
+  if (key === "a") {
+    switch (shortcut) {
+      case 0:
+        if (!recent.length) return notify("Jogue uma vez para aparecer aqui.");
+        changePage(0);
+        cursor = 0;
+        break;
+      case 1:
+        if (!all.length) return rescan();
+        selectGame(all[Math.floor(Math.random() * all.length)].id);
+        changePage(1);
+        break;
+      case 2: return chooseAvatar("view");
+      case 3: changePage(1); break;
+      case 4: help.hidden = false; break;
+      case 5: return settingsInput("menu");
+    }
+  }
+  draw();
+}
 function handleInput(key) {
+  if (!help.hidden) {
+    if (key === "a" || key === "b") { help.hidden = true; sound("back"); }
+    return;
+  }
   if (!diagnostics.hidden) {
     if (key === "b") post("closeDiagnostics");
     return;
@@ -301,21 +343,23 @@ function handleInput(key) {
     return chooseAvatar(key);
   }
   if (key === "menu" || !preferences.hidden) return settingsInput(key);
+  if (shortcut >= 0 && key !== "lb" && key !== "rb") return dockInput(key);
+  if (page !== 1 && key === "down") { shortcut = 3; sound("move"); return draw(); }
   if (key === "a" && !all.length) return rescan();
   const before = [page, cursor, area, gameIndex, systemIndex].join("/");
   if (key === "a" && (page === 1 ? games().length : shelf.length)) sound("open");
   if (key === "b") sound("back");
   if (key === "x" && (page === 1 ? area === "games" && games().length : shelf.length)) sound("star");
   if (key === "y") { sound("tab"); return post("last"); }
-  if (key === "lb" || key === "rb") changePage((page + (key === "lb" ? 2 : 1)) % 3);
+  if (key === "lb" || key === "rb") changePage(page === 0 ? 2 : 0);
   else if (page === 1) {
-    if (key === "b" && area === "systems") changePage(0);
+    if (key === "b" && area === "systems") changePage(returnPage);
     else if (key === "x" && area === "games") toggleFavorite(games()[gameIndex]);
     else libraryInput(key);
   }
   else if (key === "b") changePage(0);
-  else if (key === "left" && shelf.length) cursor = (cursor + shelf.length - 1) % shelf.length;
-  else if (key === "right" && shelf.length) cursor = (cursor + 1) % shelf.length;
+  else if (key === "left" && shelf.length) cursor = shelf.length >= 6 ? (cursor + shelf.length - 1) % shelf.length : Math.max(0, cursor - 1);
+  else if (key === "right" && shelf.length) cursor = shelf.length >= 6 ? (cursor + 1) % shelf.length : Math.min(shelf.length - 1, cursor + 1);
   else if (key === "x") toggleFavorite(shelf[cursor]);
   else if (key === "a" && shelf[cursor]) post("launch", { id: shelf[cursor].id });
   if (before !== [page, cursor, area, gameIndex, systemIndex].join("/") && key !== "a" && key !== "b") {
