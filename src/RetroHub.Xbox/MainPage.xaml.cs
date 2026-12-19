@@ -297,7 +297,7 @@ namespace RetroHub.Xbox
                 }
                 if (path.StartsWith("/avatar/", StringComparison.Ordinal) && catalog.Avatars != null &&
                     int.TryParse(path.Substring(8), NumberStyles.None, CultureInfo.InvariantCulture, out int avatar) &&
-                    avatar >= 1 && avatar <= 32)
+                    avatar >= 1 && avatar <= 999)
                 {
                     var icon = await catalog.Avatars.TryGetItemAsync(avatar.ToString("D2", CultureInfo.InvariantCulture) + (avatar > 17 ? ".jpg" : ".png")) as StorageFile;
                     if (icon != null)
@@ -447,6 +447,7 @@ namespace RetroHub.Xbox
                 ["systems"] = serializedSystems,
                 ["capacity"] = JsonValue.CreateStringValue(catalog.Capacity),
                 ["artIndex"] = JsonValue.CreateStringValue(catalog.ArtIndex),
+                ["avatarIndex"] = JsonValue.CreateStringValue(catalog.AvatarIndex),
                 ["extras"] = JsonValue.CreateStringValue(catalog.Extras),
                 ["avatars"] = JsonValue.CreateBooleanValue(catalog.Avatars != null),
                 ["last"] = JsonValue.CreateNumberValue(FindLastGame()),

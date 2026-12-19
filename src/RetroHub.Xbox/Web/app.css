@@ -59,8 +59,17 @@ footer span:nth-child(2){margin-right:auto}
 #confirm kbd{background:var(--mint)}
 #favorite kbd{background:#a5caff}
 #back kbd{background:#ffa8ac}
-#options{display:grid;grid-template-columns:repeat(6,1fr);gap:1vw;margin:1.5vw 0}
-#options img{width:8.3vw;height:8.3vw;border-radius:50%;object-fit:cover}
+#avatars>div#avatar-box{width:88vw}
+#options{margin:1.1vw 0}
+#options section{display:flex;align-items:center;gap:1vw;padding:.45vw 0;opacity:.5}
+#options section.current{opacity:1}
+#options h3{flex:none;width:14vw;font-size:1.45vw;color:var(--soft)}
+#options .current h3{color:var(--tint);font-weight:850}
+#options section>div{position:relative;display:flex;gap:1vw;padding:0 1.4vw}
+#options .less>div:before,#options .more>div:after{position:absolute;top:50%;transform:translateY(-50%);font-size:2.4vw;color:var(--soft)}
+#options .less>div:before{content:"‹";left:0}
+#options .more>div:after{content:"›";right:0}
+#options img{width:6.8vw;height:6.8vw;border-radius:50%;object-fit:cover}
 #hint{margin-bottom:1vw;color:var(--soft)}
 .art span{font-size:0!important}
 .art span:after{content:attr(data-title);font:550 1.5vw Fredoka}
@@ -140,7 +149,6 @@ html[data-page="1"] header:after{content:"Biblioteca";grid-area:1/2;text-align:c
 #help div{background:var(--panel);border-radius:2vw;padding:3vw;line-height:2.25;box-shadow:var(--shadow)}
 #help h2{margin-bottom:1vw}
 #empty{width:85vw;text-align:center;font-size:2.5vw}
-#packs{margin-top:.7vw}
 #options img{background:var(--edge)}
 #browse,#saves{position:fixed;inset:0;z-index:2;padding:3vh 3.3vw;overflow:hidden;
  background:radial-gradient(ellipse at 6% 78%,#00b4ee25,transparent 60%),radial-gradient(ellipse at 92% 5%,#ff767625,transparent 47%),var(--canvas)}

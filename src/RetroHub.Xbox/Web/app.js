@@ -137,58 +137,130 @@ const rail = document.querySelector("#rail");
 const avatars = document.querySelector("#avatars");
 const options = document.querySelector("#options");
 const photo = document.querySelector("h1 img");
-let avatar = 0, choice = 0, hasPack = false;
+let avatarList = [];
+let avatar = 0, choice = 0, hasPack = false, avatarRow = 0, avatarColumns = [], avatarShelf = avatarRows([]);
 function icon(id) {
   if (id === "party") return "/party.svg";
   return id ? "/avatar/" + id : "/profile.svg";
 }
-function loadAvatar(available) {
+// BloomAvatars/avatars.cfg replaces this list, so new icons only need a new SSD pack.
+function readAvatarList(text) {
+  try {
+    const list = JSON.parse(text).avatars.filter(a => Number.isInteger(a.id) && a.id > 0 && a.id <= 999 &&
+      typeof a.franchise === "string" && a.franchise);
+    if (list.length) return list;
+  } catch { /* The index is optional: older packs only have the numbered images. */ }
+  return [["Super Mario", 1, 2, 3, 30], ["Sonic", 4, 29], ["Pokémon", 6, 7], ["Resident Evil", 9, 10],
+    ["GTA", 11, 12], ["Atlus", 16, 17, 15], ["God of War", 22, 23], ["Hollow Knight", 19, 20],
+    ["Crash", 5], ["Halo", 8], ["DC", 13], ["Final Fantasy", 14], ["Pac-Man", 18], ["Ori", 21], ["JoJo", 24],
+    ["Bayonetta", 25], ["Kirby", 26], ["Astro Bot", 27], ["Marvel", 28], ["Donkey Kong", 32]
+  ].flatMap(([franchise, ...ids]) => ids.map(id => ({ id, franchise })));
+}
+// A franchise gets its own row from the second icon on. Memes stay apart, at the end.
+function avatarRows(list, recent = []) {
+  const groups = new Map(), rows = [], others = [0];
+  for (const { id, franchise } of list) groups.set(franchise, [...(groups.get(franchise) ?? []), id]);
+  for (const [name, ids] of groups) {
+    if (name === "Memes") continue;
+    if (ids.length > 1) rows.push({ name, ids });
+    else others.push(...ids);
+  }
+  rows.push({ name: "Outros", ids: others });
+  if (groups.has("Memes")) rows.push({ name: "Memes", ids: groups.get("Memes") });
+  const known = new Set(list.map(a => a.id));
+  const last = Array.isArray(recent) ? [...new Set(recent)].filter(id => known.has(id)) : [];
+  return last.length ? [{ name: "Recentes", ids: last }, ...rows] : rows;
+}
+function recentAvatars(previous, id) {
+  return [id, ...(Array.isArray(previous) ? previous : []).filter(other => other !== id)].slice(0, 8);
+}
+// Each row keeps its own column, like a streaming shelf.
+function avatarStep(lengths, row, columns, key) {
+  const next = [...columns], count = lengths.length;
+  if (key === "up") row = (row + count - 1) % count;
+  else if (key === "down") row = (row + 1) % count;
+  else if (key === "lb") row = Math.max(0, row - 4);
+  else if (key === "rb") row = Math.min(count - 1, row + 4);
+  else if (key === "left") next[row] = Math.max(0, next[row] - 1);
+  else if (key === "right") next[row] = Math.min(lengths[row] - 1, next[row] + 1);
+  return { row, columns: next };
+}
+function loadAvatar(available, index) {
   hasPack = available;
+  if (index !== undefined) avatarList = available ? readAvatarList(index) : [];
   avatar = profileAvatar(profile);
   photo.classList.toggle("party-avatar", selectedProfile());
   photo.onerror = () => { photo.onerror = null; photo.src = icon(0); };
   photo.src = icon(avatar);
 }
+function drawAvatarRows() {
+  options.replaceChildren(...avatarShelf.map(group => {
+    const row = document.createElement("section"), name = document.createElement("h3"), strip = document.createElement("div");
+    name.textContent = group.name;
+    strip.append(...group.ids.map(id => {
+      const img = document.createElement("img");
+      img.alt = id ? "Avatar " + id : "Padrão";
+      // Off-screen rows are hidden, so the SSD is only read for what shows up.
+      img.loading = "lazy";
+      img.onerror = () => { img.dataset.failed = "true"; };
+      img.src = icon(id);
+      return img;
+    }));
+    row.append(name, strip);
+    return row;
+  }));
+}
+// Four rows of eight fit on screen; both directions scroll with the focus.
+function paintAvatarRows() {
+  const top = Math.max(0, Math.min(avatarRow - 1, avatarShelf.length - 4));
+  Array.from(options.children).forEach((row, r) => {
+    const column = avatarColumns[r], length = avatarShelf[r].ids.length;
+    const left = Math.max(0, Math.min(column - 4, length - 8));
+    row.hidden = r < top || r >= top + 4;
+    row.classList.toggle("current", r === avatarRow);
+    row.classList.toggle("less", left > 0);
+    row.classList.toggle("more", left + 8 < length);
+    Array.from(row.lastElementChild.children).forEach((img, i) => {
+      img.hidden = i < left || i >= left + 8;
+      img.classList.toggle("focused", r === avatarRow && i === column);
+    });
+  });
+}
 function chooseAvatar(key) {
   if (selectedProfile()) return notify("O perfil Festa usa o símbolo da barra.");
   if (avatars.hidden) {
-    choice = avatar;
+    avatarShelf = avatarRows(avatarList, recentAvatars(readValue(scoped("avatar-recent"), []), avatar));
+    avatarColumns = avatarShelf.map(() => 0);
+    // Open on the current icon's franchise. The default and hidden duplicates start at the top.
+    const home = avatar ? avatarShelf.findIndex(group => group.name !== "Recentes" && group.ids.includes(avatar)) : -1;
+    avatarRow = Math.max(0, home);
+    if (home >= 0) avatarColumns[home] = avatarShelf[home].ids.indexOf(avatar);
     avatars.hidden = false;
     document.querySelector("#hint").textContent = hasPack ? "" : "Para usar os ícones, copie BloomAvatars para a raiz do SSD.";
-    options.replaceChildren();
-    for (let i = 0; i <= (hasPack ? 32 : 0); i++) {
-      const img = document.createElement("img");
-      img.alt = i ? "Avatar " + i : "Padrão";
-      img.onerror = () => { img.dataset.failed = "true"; };
-      img.src = icon(i);
-      options.append(img);
-    }
-  } else if (hasPack && (key === "lb" || key === "rb")) {
-    choice = choice < 18 ? 18 : 0;
+    drawAvatarRows();
   } else if (key === "b" || key === "view") {
     avatars.hidden = true;
     return;
   } else if (key === "a") {
-    if (!options.children[choice].naturalWidth) {
+    // Still loading is fine; only a file that failed to load is refused.
+    if (options.children[avatarRow].lastElementChild.children[avatarColumns[avatarRow]].dataset.failed) {
       document.querySelector("#hint").textContent = "Imagem indisponível. Confira a pasta no SSD.";
       return;
     }
     try { localStorage.setItem(scoped("avatar"), String(choice)); }
     catch { statusLine.textContent = "Não foi possível salvar o avatar."; }
+    if (choice) remember(scoped("avatar-recent"), recentAvatars(readValue(scoped("avatar-recent"), []), choice));
     avatar = choice;
     photo.src = icon(avatar);
     avatars.hidden = true;
     return;
   } else {
-    const base = choice < 18 ? 0 : 18;
-    choice = base + gridMove(choice - base, Math.min(18, options.children.length - base), 6, key);
+    const next = avatarStep(avatarShelf.map(group => group.ids.length), avatarRow, avatarColumns, key);
+    avatarRow = next.row;
+    avatarColumns = next.columns;
   }
-  document.querySelector("#packs").textContent = !hasPack ? "" :
-    choice < 18 ? "LB　 ● Clássicos　　 ○ Novos　 RB" : "LB　 ○ Clássicos　　 ● Novos　 RB";
-  Array.from(options.children).forEach((img, i) => {
-    img.hidden = (choice < 18) !== (i < 18);
-    img.classList.toggle("focused", i === choice);
-  });
+  choice = avatarShelf[avatarRow].ids[avatarColumns[avatarRow]];
+  paintAvatarRows();
 }
 
 const caption = document.querySelector("#caption");
@@ -624,11 +696,11 @@ function handleInput(key) {
     if (key === "up" && shortcut < 0 && page !== 1) { sound("user"); return showPanel("profiles"); }
   }
   if (!avatars.hidden || key === "view" && preferences.hidden) {
-    const wasHidden=avatars.hidden, oldChoice=choice;
+    const wasHidden=avatars.hidden, oldFocus=avatarRow+":"+choice;
     chooseAvatar(key);
     if (wasHidden) sound("user");
     else if (avatars.hidden) sound(key==="a"?"open":"back");
-    else if (oldChoice!==choice) sound(key==="lb"||key==="rb"?"tab":"move");
+    else if (oldFocus!==avatarRow+":"+choice) sound(key==="lb"||key==="rb"?"tab":"move");
     return;
   }
   if (key === "menu" || !preferences.hidden) return settingsInput(key);
@@ -754,7 +826,7 @@ bridge.addEventListener("message", ({ data }) => {
       rail.replaceChildren();
       grid.replaceChildren();
       ready = true;
-      loadAvatar(data.avatars);
+      loadAvatar(data.avatars, data.avatarIndex ?? "");
       systems = data.systems;
       const names = { Snes:"Super Nintendo", SegaGenesis:"Mega Drive", GameboyAdvanced:"Game Boy Advance",
         GameboyColor:"Game Boy Color", ps2:"PlayStation 2", MasterSystem:"Master System", NDS:"Nintendo DS", N64:"Nintendo 64" };

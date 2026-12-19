@@ -16,6 +16,7 @@ namespace RetroHub.Xbox
         public StorageFolder Avatars { get; private set; }
         public StorageFolder Artwork { get; private set; }
         public string ArtIndex { get; private set; } = "";
+        public string AvatarIndex { get; private set; } = "";
         public string Extras { get; private set; } = "";
         public string Capacity { get; private set; } = "";
         public char Drive { get; private set; }
@@ -33,6 +34,7 @@ namespace RetroHub.Xbox
             Avatars = null;
             Artwork = null;
             ArtIndex = "";
+            AvatarIndex = "";
             Extras = "";
             Unit = "SSD não encontrado";
             var devices = await KnownFolders.RemovableDevices.GetFoldersAsync();
@@ -71,6 +73,13 @@ namespace RetroHub.Xbox
                                 Extras = await FileIO.ReadTextAsync(file);
                         }
                         catch (Exception) { Extras = ""; }
+                        try
+                        {
+                            var list = await Avatars.TryGetItemAsync("avatars.cfg") as StorageFile;
+                            if (list != null && (await list.GetBasicPropertiesAsync()).Size <= 262144)
+                                AvatarIndex = await FileIO.ReadTextAsync(list);
+                        }
+                        catch (Exception) { AvatarIndex = ""; }
                         // A separate optional pack survives regeneration of the saves index.
                         try
                         {

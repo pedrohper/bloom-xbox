@@ -123,3 +123,51 @@ test("Festa uses the dock symbol with and without the USB pack",()=>{
     assert.notEqual(context.icon(context.profileAvatar("Pedro")),url);
   }
 });
+
+const plain = value => JSON.parse(JSON.stringify(value));
+
+test("avatar rows follow franchises, keep singles together and memes last", () => {
+  const list = context.readAvatarList(JSON.stringify({avatars: [
+    {id: 1, franchise: "Super Mario"}, {id: 38, franchise: "Memes"}, {id: 2, franchise: "Super Mario"},
+    {id: 5, franchise: "Crash"}, {id: 0, franchise: "Crash"}, {id: "../7", franchise: "Crash"}, {id: 1000, franchise: "Crash"}
+  ]}));
+  assert.deepEqual(plain(context.avatarRows(list)),
+    [{name: "Super Mario", ids: [1, 2]}, {name: "Outros", ids: [0, 5]}, {name: "Memes", ids: [38]}]);
+});
+
+test("recent avatars lead the rows, only with icons the pack still has", () => {
+  const list = [{id: 1, franchise: "Super Mario"}, {id: 2, franchise: "Super Mario"}];
+  assert.deepEqual(plain(context.avatarRows(list, [2, 77, 0, 2, 1])[0]), {name: "Recentes", ids: [2, 1]});
+  for (const recent of [[], [77], null, "x"]) assert.equal(context.avatarRows(list, recent)[0].name, "Super Mario");
+});
+
+test("the recent list is newest first, unique and short", () => {
+  assert.deepEqual(plain(context.recentAvatars([1, 2, 3], 2)), [2, 1, 3]);
+  assert.deepEqual(plain(context.recentAvatars([1, 2, 3, 4, 5, 6, 7, 8], 9)), [9, 1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(plain(context.recentAvatars("broken", 4)), [4]);
+});
+
+test("avatar rows wrap vertically, stop at the sides and remember each column", () => {
+  const lengths = [3, 12, 1, 5, 2, 4, 2];
+  let at = {row: 1, columns: [0, 0, 0, 0, 0, 0, 0]};
+  const press = keys => { for (const key of keys.split(" ")) at = context.avatarStep(lengths, at.row, at.columns, key); return at; };
+  assert.equal(press("left").columns[1], 0);
+  assert.equal(press("right right right").columns[1], 3);
+  assert.deepEqual([press("down").row, at.columns[2], press("right").columns[2]], [2, 0, 0]);
+  assert.deepEqual([press("up").row, at.columns[1]], [1, 3]);
+  assert.equal(press("up up").row, 6);
+  assert.equal(press("down").row, 0);
+  assert.equal(press("rb").row, 4);
+  assert.equal(press("rb").row, 6);
+  assert.equal(press("lb").row, 2);
+  assert.equal(press("lb").row, 0);
+});
+
+test("older avatar packs still get rows, without the repeated Pac-Man", () => {
+  for (const index of [undefined, "", "{", '{"avatars":[]}']) {
+    const ids = context.avatarRows(context.readAvatarList(index)).flatMap(row => row.ids);
+    assert.equal(ids.length, 32);
+    assert.equal(new Set(ids).size, 32);
+    assert.ok(!ids.includes(31));
+  }
+});

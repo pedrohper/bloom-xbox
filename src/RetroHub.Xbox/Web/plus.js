@@ -34,7 +34,7 @@ function refreshProfile() {
 function profileAvatar(name) {
   if (name === "Festa") return "party";
   const id = Number(readValue(name==="Pedro"?"avatar":name+":avatar",profiles.indexOf(name)));
-  return hasPack && Number.isInteger(id) && id>=0 && id<=32 ? id : 0;
+  return hasPack && Number.isInteger(id) && id>=0 && id<=999 ? id : 0;
 }
 function switchProfile(name) {
   finishSession();
