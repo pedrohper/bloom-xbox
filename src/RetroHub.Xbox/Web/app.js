@@ -143,7 +143,7 @@ function icon(id) {
 }
 function loadAvatar(available) {
   hasPack = available;
-  try { avatar = Number(localStorage.getItem(scoped("avatar"))); } catch { avatar = 0; }
+  avatar = profileAvatar(profile);
   if (!available || !Number.isInteger(avatar) || avatar < 0 || avatar > 32) avatar = 0;
   photo.onerror = () => { photo.onerror = null; photo.src = icon(0); };
   photo.src = icon(avatar);
@@ -234,6 +234,7 @@ function resume(id) {
 }
 const dock = document.querySelector("#dock");
 const help = document.querySelector("#help");
+let askedPlayer = false;
 let shortcut = -1, returnPage = 0;
 function changePage(index) {
   shortcut = -1;
@@ -547,16 +548,17 @@ function savesInput(key) {
 function dockInput(key) {
   if (!["up","left","right","a","b"].includes(key)) return;
   if (key === "up" || key === "b") shortcut = -1;
-  if (key === "left" || key === "right") shortcut = (shortcut + (key === "left" ? 5 : 1)) % 6;
-  sound(key === "a" ? ({2:"user",4:"controls"}[shortcut] ?? "open") : key === "b" ? "back" : "move");
+  if (key === "left" || key === "right") shortcut = (shortcut + (key === "left" ? -1 : 1) + dock.children.length) % dock.children.length;
+  sound(key === "a" ? ({4:"controls"}[shortcut] ?? "open") : key === "b" ? "back" : "move");
   if (key === "a") {
     switch (shortcut) {
       case 0: openSaves(); break;
       case 1: return showPanel("filter",{players:selectedProfile()?2:0});
-      case 2: return chooseAvatar("view");
+      case 2: return showPanel("personal");
       case 3: openBrowse(); break;
       case 4: help.hidden = false; break;
-      case 5: return showPanel("center");
+      case 5: return showPanel("party");
+      case 6: return showPanel("center");
     }
   }
   draw();
@@ -734,6 +736,10 @@ bridge.addEventListener("message", ({ data }) => {
       resetIdle();
       notify(data.message);
       draw();
+      if (!askedPlayer && all.length) {
+        askedPlayer = true;
+        showPanel("welcome", null, profiles.indexOf(profile));
+      }
       break;
     case "launchFailed": {
       const g=all.find(item=>item.id===data.id);
@@ -779,4 +785,8 @@ bridge.addEventListener("message", ({ data }) => {
 });
 
 document.querySelector("footer").hidden = true;
+document.querySelector("#player").addEventListener("click", () => {
+  if (ready && !trail.length && avatars.hidden && preferences.hidden && browse.hidden && saves.hidden && help.hidden && diagnostics.hidden)
+    showPanel("profiles", null, profiles.indexOf(profile));
+});
 post("ready");

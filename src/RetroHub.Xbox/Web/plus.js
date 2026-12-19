@@ -31,6 +31,10 @@ function refreshProfile() {
   photo.parentElement.title = profile;
   applyPrefs();
 }
+function profileAvatar(name) {
+  const id = Number(readValue(name==="Pedro"?"avatar":name+":avatar",profiles.indexOf(name)));
+  return hasPack && Number.isInteger(id) && id>=0 && id<=32 ? id : 0;
+}
 function switchProfile(name) {
   finishSession();
   profile = name;
@@ -144,14 +148,17 @@ function renderPanel() {
     goto("Perfis","profiles"); add("Buscar e filtrar",()=>showPanel("filter",{}));
     goto("Minha coleção","personal"); goto("Festa","party");
     goto("Personalizar","style"); goto("Sistema e ajustes","network","Bloom Doctor");
-  } else if (kind==="profiles") {
+  } else if (kind==="profiles" || kind==="welcome") {
+    if(kind==="welcome"){
+      width=profiles.length;
+      foot.textContent="← →   Escolher perfil　　A   Jogar";
+    }
     title("Quem vai jogar?", "Favoritos e histórico individuais");
     text("Os saves dos emuladores são compartilhados neste Xbox.");
     for(const name of profiles) {
-      const id=Number(readValue(name==="Pedro"?"avatar":name+":avatar",0));
-      add(name,()=>switchProfile(name),name===profile?"Em uso":name==="Festa"?"Multiplayer":"",icon(hasPack&&id>=1&&id<=32?id:0));
+      add(name,()=>switchProfile(name),name===profile?"Em uso":name==="Festa"?"Multiplayer":"",icon(profileAvatar(name)));
     }
-    add("Editar meu avatar",()=>{closePanel();chooseAvatar("view");});
+    if(kind==="profiles")add("Editar meu avatar",()=>{closePanel();chooseAvatar("view");});
   } else if (kind==="style") {
     title("Personalizar",profile); hero(icon(avatar)); text("As preferências ficam neste perfil.");
     foot.textContent="← →  Alterar       A  Avançar       B  Voltar";
@@ -347,6 +354,7 @@ function renderPanel() {
 function panelInput(key) {
   const s=trail.at(-1);
   const previous=s.index;
+  if(s.kind==="welcome" && key!=="left" && key!=="right" && key!=="a")return;
   if(key==="b") {sound("back");return popPanel();}
   if(key==="menu")return closePanel();
   if(s.kind==="keyboard"){

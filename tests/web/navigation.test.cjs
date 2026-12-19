@@ -73,3 +73,12 @@ test("panel cues follow actual transitions and ignore blocked input",()=>{
  send("up");send("x");send("a");send("down");send("down");send("a");
  assert.deepEqual(cues,["move","album"]);
 });
+
+test("startup requires a player and keeps the cursor on the four profiles", () => {
+  vm.runInContext(`trail=[{kind:"welcome",actions:[{},{},{},{}],width:4,index:0}]`,context);
+  for (const key of ["b","menu","rt","down"]) context.panelInput(key);
+  assert.equal(vm.runInContext("trail[0].index",context),0);
+  assert.equal(gridMove(3,4,4,"right"),3);
+  assert.equal(gridMove(2,4,4,"left"),1);
+  vm.runInContext("trail=[]",context);
+});

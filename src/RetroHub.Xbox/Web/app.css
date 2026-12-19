@@ -12,7 +12,7 @@ html[data-theme="light"]{
 body{overflow:hidden;color:var(--ink);background:
  radial-gradient(ellipse at 22% 40%,#3bc4b628,transparent 40%),
  radial-gradient(ellipse at 85% 48%,#7b61ff25,transparent 41%),
- radial-gradient(var(--dot) .09vw,transparent .11vw) 0 0/1.6vw 1.6vw,var(--canvas);
+ radial-gradient(var(--dot) .47vw,transparent .52vw) 0 0/2.6vw 2.6vw,var(--canvas);
  font:650 1.48vw Nunito,sans-serif;height:100vh}
 header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 4vw;height:16vh}
 h1 img{display:block;width:4.6vw;border-radius:50%;box-shadow:0 0 0 .3vw #ffffff24,var(--shadow)}
@@ -245,3 +245,22 @@ html[data-tint="tone3"]{--game-tint:#ee725443}
 html[data-tint="tone4"]{--game-tint:#de659547}
 html[data-tint="tone5"]{--game-tint:#e6aa3a48}
 html[data-background="Por jogo"] body{background:radial-gradient(ellipse at 15% 40%,var(--game-tint),transparent 70%),var(--canvas)}
+
+#player{display:block;background:none;border:none;border-radius:50%;cursor:pointer}
+#dock button:nth-child(6){color:#eb5999}
+#plus[data-view="welcome"]{
+  grid-template:22vh 44vh 12vh 10vh / 1fr;
+  padding:6vh 10vw;
+  background:radial-gradient(ellipse at 10% 25%,#34ceb72a,transparent 60%),
+    radial-gradient(ellipse at 95% 90%,#8061ff27,transparent 55%),
+    radial-gradient(var(--dot) .47vw,transparent .52vw) 0 0/2.6vw 2.6vw,var(--canvas)
+}
+#plus[data-view="welcome"] .plus-head{justify-content:center}
+#plus[data-view="welcome"] h2{font-size:4vw}
+#plus[data-view="welcome"] small{display:none}
+#plus[data-view="welcome"] .plus-list{grid-row:2;flex-direction:row;align-items:center;gap:2.5vw}
+#plus[data-view="welcome"] .plus-item{flex-direction:column;justify-content:center;width:17vw;height:37vh;border-radius:2vw;box-shadow:var(--shadow)}
+#plus[data-view="welcome"] img{width:11vw;height:11vw;border-radius:50%;object-fit:cover}
+#plus[data-view="welcome"] strong{font-size:2vw}
+#plus[data-view="welcome"] .plus-side{grid-row:3;background:none;box-shadow:none;color:var(--soft);padding:0}
+#plus[data-view="welcome"]>p{justify-content:center;color:var(--ink)}
