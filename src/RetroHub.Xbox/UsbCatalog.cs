@@ -14,6 +14,8 @@ namespace RetroHub.Xbox
     {
         private StorageFolder library;
         public StorageFolder Avatars { get; private set; }
+        public StorageFolder Artwork { get; private set; }
+        public string ArtIndex { get; private set; } = "";
         public string Extras { get; private set; } = "";
         public string Capacity { get; private set; } = "";
         public char Drive { get; private set; }
@@ -29,6 +31,8 @@ namespace RetroHub.Xbox
             Games.Clear();
             Issue = null;
             Avatars = null;
+            Artwork = null;
+            ArtIndex = "";
             Extras = "";
             Unit = "SSD não encontrado";
             var devices = await KnownFolders.RemovableDevices.GetFoldersAsync();
@@ -67,6 +71,21 @@ namespace RetroHub.Xbox
                                 Extras = await FileIO.ReadTextAsync(file);
                         }
                         catch (Exception) { Extras = ""; }
+                        // A separate optional pack survives regeneration of the saves index.
+                        try
+                        {
+                            var folderArt = await Avatars.TryGetItemAsync("Art") as StorageFolder;
+                            if (folderArt != null)
+                            {
+                                var manifest = await folderArt.GetFileAsync("index.cfg");
+                                if ((await manifest.GetBasicPropertiesAsync()).Size <= 1048576)
+                                {
+                                    ArtIndex = await FileIO.ReadTextAsync(manifest);
+                                    Artwork = folderArt;
+                                }
+                            }
+                        }
+                        catch (Exception) { ArtIndex = ""; Artwork = null; }
                     }
                     try
                     {

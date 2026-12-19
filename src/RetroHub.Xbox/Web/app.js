@@ -139,16 +139,18 @@ const options = document.querySelector("#options");
 const photo = document.querySelector("h1 img");
 let avatar = 0, choice = 0, hasPack = false;
 function icon(id) {
+  if (id === "party") return "/party.svg";
   return id ? "/avatar/" + id : "/profile.svg";
 }
 function loadAvatar(available) {
   hasPack = available;
   avatar = profileAvatar(profile);
-  if (!available || !Number.isInteger(avatar) || avatar < 0 || avatar > 32) avatar = 0;
+  photo.classList.toggle("party-avatar", selectedProfile());
   photo.onerror = () => { photo.onerror = null; photo.src = icon(0); };
   photo.src = icon(avatar);
 }
 function chooseAvatar(key) {
+  if (selectedProfile()) return notify("O perfil Festa usa o símbolo da barra.");
   if (avatars.hidden) {
     choice = avatar;
     avatars.hidden = false;
@@ -274,7 +276,7 @@ function draw() {
   const selected = page === 1 ? games()[gameIndex] : shelf[cursor];
   root.dataset.tint=tintFor(selected?.key||"");
   document.querySelector("#jump").hidden = page !== 1 || games().length <= visibleGames;
-  document.querySelector("#last").hidden = recent.length === 0 || page === 1;
+  document.querySelector("#last").hidden = !all.length;
   document.querySelector("#back").hidden = page === 0;
   document.querySelector("#favorite").hidden = !selected || browsingSystems;
   document.querySelector("#favorite b").textContent = favorites.includes(selected) ? "Desfavoritar" : "Favoritar";
@@ -337,7 +339,33 @@ function artwork(src) {
   img.src = src;
   return img;
 }
-function setupExtras(raw) {
+function assignSquare(game, covers) {
+  const id = covers?.[game.key];
+  game.square = Number.isInteger(id) && id > 0 && id <= 99999 ? id : null;
+}
+function coverUrl(game, original=false) {
+  if (game.square && (!original || !game.cover)) return "/square/"+game.square+"?v="+catalogVersion;
+  return game.cover ? "/cover/"+game.id+"?v="+catalogVersion : "";
+}
+// Fall back before the caller's error handler removes an unavailable image.
+document.addEventListener("error", event => {
+  const img = event.target;
+  if (img.tagName !== "IMG") return;
+  const match = /^\/square\/(\d+)\?v=(\d+)$/.exec(img.getAttribute("src") || "");
+  if (!match || Number(match[2]) !== catalogVersion) return;
+  for (const game of all) if (game.square === Number(match[1])) {
+    game.square = null;
+    if (game.cover) {
+      event.stopImmediatePropagation();
+      img.src = coverUrl(game);
+    }
+    break;
+  }
+}, true);
+
+function setupExtras(raw, artRaw) {
+  let art;
+  try { art = JSON.parse(artRaw); } catch { art = null; }
   subset = null;
   delete platforms.dataset.page;
   browse.hidden = saves.hidden = true;
@@ -350,6 +378,7 @@ function setupExtras(raw) {
     const folder = g.key.split("|")[0];
     const name = folder + "|" + g.key.split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
     byPath.set(name, g);
+    assignSquare(g, art?.covers);
     g.search = fold(g.name);
     g.controls = extras?.tips?.[name];
     g.tags = Array.isArray(tags?.[name]) ? tags[name] : [];
@@ -360,7 +389,7 @@ function setupExtras(raw) {
     return { ...s, index, folder, logo: typeof logo === "string" && logo.startsWith("data:image/svg+xml;base64,") ? logo : null };
   }).sort((a,b) => b.games.length - a.games.length);
   const franchises = Array.isArray(series) ? series.slice(0,80).map((name,i) => ({
-    name: name?.name ?? name, image:name?.image, games: all.filter(g => Array.isArray(g.tags[2]) && g.tags[2].includes(i)).sort((a,b)=>(a.year||9999)-(b.year||9999))
+    name: name?.name ?? name, emblem:art?.series?.[name?.name ?? name], image:name?.image, games: all.filter(g => Array.isArray(g.tags[2]) && g.tags[2].includes(i)).sort((a,b)=>(a.year||9999)-(b.year||9999))
   })).filter(s => s.games.length) : [];
   groups = [
     { name:"Todos", games:all },
@@ -426,8 +455,8 @@ function paintBrowse() {
     tile.dataset.platform = entry.folder ?? "";
     if (!entry.games) {
       tile.classList.add("game-preview");
-      if (entry.cover) {
-        const img = artwork("/cover/" + entry.id + "?v=" + catalogVersion);
+      if (entry.square || entry.cover) {
+        const img = artwork(coverUrl(entry));
         img.onerror = () => img.remove();
         tile.append(img);
       }
@@ -440,7 +469,16 @@ function paintBrowse() {
       img.onerror = () => img.replaceWith(label("strong",entry.name));
       tile.append(img);
     } else {
-      if (typeof entry.image === "string" && entry.image.startsWith("data:image/webp;base64,")) {
+      const badge = entry.emblem;
+      if (typeof badge?.image === "string" && badge.image.startsWith("data:image/webp;base64,") &&
+          [badge.a,badge.b].every(c => /^#[a-f0-9]{6}$/i.test(c))) {
+        tile.classList.add("series","emblem");
+        tile.style.setProperty("--a",badge.a);
+        tile.style.setProperty("--b",badge.b);
+        const mark = artwork(badge.image);
+        mark.onerror = () => mark.remove();
+        tile.append(mark);
+      } else if (typeof entry.image === "string" && entry.image.startsWith("data:image/webp;base64,")) {
         tile.classList.add("series");
         tile.append(artwork(entry.image));
       }
@@ -504,7 +542,7 @@ function openSaves() {
     const tile = document.createElement("article");
     const cart = document.createElement("div");
     cart.dataset.platform = game.key.split("|")[0];
-    const cover = game.cover ? "/cover/" + game.id : history[0].thumb;
+    const cover = coverUrl(game) || history[0].thumb;
     cart.append(cover ? artwork(cover) : label("small",game.name));
     tile.append(cart);
     rail.append(tile);
@@ -512,8 +550,8 @@ function openSaves() {
   const {game,history} = saved[slot];
   const [latest,...older] = history;
   if (latest.thumb) info.append(artwork(latest.thumb));
-  else if (game.cover) {
-    const cover = artwork("/cover/" + game.id + "?v=" + catalogVersion);
+  else if (game.cover || game.square) {
+    const cover = artwork(coverUrl(game));
     cover.className = "save-cover";
     cover.onerror = () => cover.remove();
     info.append(cover);
@@ -566,7 +604,10 @@ function dockInput(key) {
 function handleInput(key) {
   if (resetIdle()) return;
   if (trail.length) return panelInput(key);
-  if (!browse.hidden) return browseInput(key);
+  if (!browse.hidden) {
+    if (key === "y") return quickSearch(groups[category]?.games);
+    return browseInput(key);
+  }
   if (!saves.hidden) return savesInput(key);
   if (!help.hidden) {
     if (key === "a" || key === "b") { help.hidden = true; sound("back"); }
@@ -599,12 +640,7 @@ function handleInput(key) {
   if (key === "a" && (page === 1 ? games().length : shelf.length)) sound("open");
   if (key === "b" && page !== 0) sound("back");
   if (key === "x" && (page === 1 ? area === "games" && games().length : shelf.length)) sound("star");
-  if (key === "y") {
-    if (!recent.length) return notify("Sem recentes neste perfil.");
-    if (currentGame()!==recent[0]) sound("move");
-    resume(recent[0].id);
-    return draw();
-  }
+  if (key === "y" && all.length) return quickSearch(page === 1 ? games() : null);
   if (key === "lb" || key === "rb") { subset = null; changePage(page === 0 ? 2 : 0); }
   else if (page === 1) {
     if (key === "b" && (area === "systems" || subset)) { subset = null; changePage(returnPage); openBrowse(true); return; }
@@ -648,15 +684,18 @@ function makeTile(game) {
   fallback.textContent = "Sem capa";
   fallback.dataset.title = game.name;
   fallback.setAttribute("aria-hidden", "true");
-  if (game.cover) {
+  if (game.cover || game.square) {
     const image = document.createElement("img");
     image.alt = "";
     image.decoding = "async";
     image.addEventListener("error", () => art.replaceChildren(fallback), { once: true });
-    image.src = "/cover/" + game.id + "?v=" + catalogVersion;
-    const backdrop = image.cloneNode();
-    backdrop.className = "backdrop";
-    art.append(backdrop, image);
+    image.src = coverUrl(game);
+    if (!game.square) {
+      const backdrop = image.cloneNode();
+      backdrop.className = "backdrop";
+      art.append(backdrop);
+    }
+    art.append(image);
   } else art.append(fallback);
   tile.setAttribute("aria-label", game.name);
   tile.append(art);
@@ -723,7 +762,7 @@ bridge.addEventListener("message", ({ data }) => {
       systemIndex = gameIndex = 0;
       area = systems[0]?.games.length ? "games" : "systems";
       all = systems.flatMap(s => s.games.map(g => Object.assign(g, { system: s.name })));
-      setupExtras(data.extras);
+      setupExtras(data.extras, data.artIndex);
       capacity = data.capacity || "";
       live = null;
       const lookup = new Map(all.map(g => [g.key, g]));

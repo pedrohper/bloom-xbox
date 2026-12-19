@@ -272,9 +272,9 @@ namespace RetroHub.Xbox
 
                 var path = request.AbsolutePath;
                 if (path == "/index.html" || path == "/app.css" || path == "/app.js" || path == "/plus.js" ||
-                    path == "/profile.svg" || path == "/fredoka.woff2" || path == "/nunito.woff2")
+                    path == "/party.svg" || path == "/profile.svg" || path == "/fredoka.woff2" || path == "/nunito.woff2")
                 {
-                    var contentType = path == "/profile.svg" ? "image/svg+xml" :
+                    var contentType = path.EndsWith(".svg", StringComparison.Ordinal) ? "image/svg+xml" :
                         path.EndsWith(".woff2", StringComparison.Ordinal) ? "font/woff2" :
                         path == "/index.html" ? "text/html; charset=utf-8" :
                         path == "/app.css" ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8";
@@ -304,6 +304,18 @@ namespace RetroHub.Xbox
                     {
                         args.Response = sender.Environment.CreateWebResourceResponse(await icon.OpenReadAsync(), 200, "OK",
                              (avatar > 17 ? "Content-Type: image/jpeg" : "Content-Type: image/png") + "\r\nX-Content-Type-Options: nosniff");
+                        return;
+                    }
+                }
+                if (path.StartsWith("/square/", StringComparison.Ordinal) && catalog.Artwork != null &&
+                    int.TryParse(path.Substring(8), NumberStyles.None, CultureInfo.InvariantCulture, out int square) &&
+                    square > 0 && square <= 99999)
+                {
+                    var image = await catalog.Artwork.TryGetItemAsync(square.ToString(CultureInfo.InvariantCulture) + ".webp") as StorageFile;
+                    if (image != null && (await image.GetBasicPropertiesAsync()).Size <= 4194304)
+                    {
+                        args.Response = sender.Environment.CreateWebResourceResponse(await image.OpenReadAsync(), 200, "OK",
+                            "Content-Type: image/webp\r\nX-Content-Type-Options: nosniff\r\nCache-Control: private, max-age=300");
                         return;
                     }
                 }
@@ -434,6 +446,7 @@ namespace RetroHub.Xbox
             {
                 ["systems"] = serializedSystems,
                 ["capacity"] = JsonValue.CreateStringValue(catalog.Capacity),
+                ["artIndex"] = JsonValue.CreateStringValue(catalog.ArtIndex),
                 ["extras"] = JsonValue.CreateStringValue(catalog.Extras),
                 ["avatars"] = JsonValue.CreateBooleanValue(catalog.Avatars != null),
                 ["last"] = JsonValue.CreateNumberValue(FindLastGame()),

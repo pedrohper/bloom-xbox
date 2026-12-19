@@ -92,3 +92,34 @@ test("Xbox shake guide is restricted to the Wii Galaxy games", () => {
   assert.equal(context.galaxyControls({name:"Super Mario Galaxy",system:"Switch"}),null);
   assert.equal(context.galaxyControls({name:"Super Mario Galaxy 3",system:"Wii"}),null);
 });
+
+test("USB art matches stable ROM keys and rejects unsafe ids", () => {
+  const game={id:7,key:"Wii|A",cover:true};
+  for(const bad of [0,-1,"../7","7",1.5,100000]) {
+    context.assignSquare(game,{"Wii|A":bad});
+    assert.match(context.coverUrl(game),/^\/cover\/7\?/);
+  }
+  context.assignSquare(game,{"Wii|A":4});
+  assert.match(context.coverUrl(game),/^\/square\/4\?/);
+  assert.match(context.coverUrl(game,true),/^\/cover\/7\?/);
+  context.assignSquare(game,{"Snes|A":4});
+  assert.match(context.coverUrl(game),/^\/cover\/7\?/);
+});
+test("quick search respects the current list until expanded",()=>{
+  vm.runInContext('all=[{search:"mario"},{search:"mario kart"},{search:"contra"}]',context);
+  const filter=vm.runInContext('({scope:all.slice(1),query:"Mario"})',context);
+  assert.equal(context.filteredGames(filter).length,1);
+  delete filter.scope;
+  assert.equal(context.filteredGames(filter).length,2);
+});
+
+test("Festa uses the dock symbol with and without the USB pack",()=>{
+  const html=fs.readFileSync(path.join(__dirname,"../../src/RetroHub.Xbox/Web/index.html"),"utf8");
+  for(const value of [false,true]){
+    vm.runInContext("hasPack="+value,context);
+    const url=context.icon(context.profileAvatar("Festa"));
+    assert.equal(url,"/party.svg");
+    assert.ok(html.includes('aria-label="Festa"><img src="'+url+'"'));
+    assert.notEqual(context.icon(context.profileAvatar("Pedro")),url);
+  }
+});

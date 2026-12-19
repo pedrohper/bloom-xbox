@@ -13,7 +13,7 @@
   <header>
     <h1><button id="player" aria-label="Trocar perfil"><img src="/profile.svg" alt="Perfil local"></button></h1>
     <nav><kbd>LB</kbd><span>Recentes</span><span>Favoritos</span><kbd>RB</kbd></nav>
-    <time></time>
+    <span id="quick-find"><kbd>Y</kbd> Buscar</span><time></time>
   </header>
   <p id="status" role="status">Lendo o SSD…</p>
   <section id="home">
@@ -26,18 +26,18 @@
     <button aria-label="Minha coleção"><svg viewBox="0 0 24 24"><path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z"/></svg></button>
     <button aria-label="Biblioteca"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg></button>
     <button aria-label="Controles"><svg viewBox="0 0 24 24"><path d="M8 5h8q4 0 5 7l1 5q0 5-6-1H8q-6 6-6 1l1-5q1-7 5-7ZM6 11h4M8 9v4M15 12h.1M18 10h.1"/></svg></button>
-    <button aria-label="Festa"><svg viewBox="0 0 24 24"><path d="M3 21 8 7l9 9Z M6 13l5 5M12 7l1-4M16 9l4-5M18 12l4-1"/></svg></button>
+    <button aria-label="Festa"><img src="/party.svg" alt=""></button>
     <button aria-label="Central"><svg viewBox="0 0 24 24"><path d="M10 2h4l1 3 3-1 3 4-2 2v4l2 2-3 4-3-1-1 3h-4l-1-3-3 1-3-4 2-2v-4L3 8l3-4 3 1Z"/><circle cx="12" cy="12" r="3"/></svg></button>
   </div>
   <section id="help" hidden><div><h2>Controles</h2>
     <p>LB / RB　 Recentes e favoritos</p><p>↓　 Atalhos　 ↑　 Perfis</p>
-    <p>A　 Abrir ou jogar　　 B　 Voltar</p><p>X　 Favoritar　　 Y　 Selecionar último jogo</p>
+    <p>A　 Abrir ou jogar　　 B　 Voltar</p><p>X　 Favoritar　　 Y　 Buscar jogos</p>
     <p>LT / RT　 Mudar de página na biblioteca</p>
     <p>View　 Ficha ou avatar　　 Menu　 Central</p></div></section>
   <section id="browse" hidden>
     <h2>Biblioteca</h2><div id="categories"></div>
     <div id="collection"><h3></h3><div id="platforms"></div></div>
-    <p><kbd>B</kbd> Voltar　　 <kbd>LT</kbd> <kbd>RT</kbd> Página　　 <kbd>A</kbd> Abrir</p>
+    <p><kbd>Y</kbd> Buscar　　 <kbd>B</kbd> Voltar　　 <kbd>LT</kbd> <kbd>RT</kbd> Página　　 <kbd>A</kbd> Abrir</p>
   </section>
   <section id="saves" hidden>
     <h2>Saves</h2><span id="saved-count"></span>
@@ -60,7 +60,7 @@
     <span><kbd>View</kbd> Ficha</span>
     <span><kbd>Menu</kbd> Central</span>
     <span id="jump"><kbd>LT</kbd> <kbd>RT</kbd> Página</span>
-    <span id="last"><kbd>Y</kbd> Último</span>
+    <span id="last"><kbd>Y</kbd> Buscar</span>
     <span id="back"><kbd>B</kbd> Voltar</span>
     <span id="favorite"><kbd>X</kbd> <b>Favoritar</b></span>
     <span id="confirm"><kbd>A</kbd> <b>Jogar</b></span>

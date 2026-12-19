@@ -32,6 +32,7 @@ function refreshProfile() {
   applyPrefs();
 }
 function profileAvatar(name) {
+  if (name === "Festa") return "party";
   const id = Number(readValue(name==="Pedro"?"avatar":name+":avatar",profiles.indexOf(name)));
   return hasPack && Number.isInteger(id) && id>=0 && id<=32 ? id : 0;
 }
@@ -117,9 +118,14 @@ function yearSummary(list,year) {
   return {total:yearly.length,distinct:counts.size,minutes:lengthOf(yearly.reduce((v,s)=>v+(s.duration||0),0)),
     ranking:[...counts].sort((a,b)=>b[1]-a[1])};
 }
+function quickSearch(scope) {
+  query = "";
+  sound("open");
+  showPanel("keyboard", {quick:true, scope:scope?.length && scope !== all ? scope : null});
+}
 function filteredGames(filter) {
   const needle = fold(filter.query || "");
-  return all.filter(g=>(!needle || g.search.includes(needle)) &&
+  return (filter.scope || all).filter(g=>(!needle || g.search.includes(needle)) &&
     (!filter.system || g.system===filter.system) && (!filter.genre || genreOf(g)===filter.genre)
     && (!filter.players || g.tags[0]>=filter.players));
 }
@@ -144,7 +150,7 @@ function renderPanel() {
   const title=(name,note="")=>head.append(label("h2",name),label("small",note));
   const text=(value)=>side.append(label("p",value));
   const hero=(src)=>{const img=artwork(src);img.onerror=()=>img.remove();side.append(img);};
-  const cover=g=>g.cover?"/cover/"+g.id+"?v="+catalogVersion:"";
+  const cover=g=>coverUrl(g);
   const gameRow=(g,note=g.system)=>add(displayTitle(g.name),()=>openCard(g),note,cover(g));
   const goto=(name,key,sub="")=>add(name,()=>showPanel(key),sub);
   const cycle=(name,values,current,save)=>add(name,d=>save(values[(values.indexOf(current)+d+values.length)%values.length]),current===0?"Sem nota":String(current||"Todos"));
@@ -166,7 +172,7 @@ function renderPanel() {
     for(const name of profiles) {
       add(name,()=>switchProfile(name),name===profile?"Em uso":name==="Festa"?"Multiplayer":"",icon(profileAvatar(name)));
     }
-    if(kind==="profiles")add("Editar meu avatar",()=>{closePanel();chooseAvatar("view");});
+    if(kind==="profiles" && !selectedProfile())add("Editar meu avatar",()=>{closePanel();chooseAvatar("view");});
   } else if (kind==="style") {
     title("Personalizar",profile); hero(icon(avatar)); text("As preferências ficam neste perfil.");
     foot.textContent="← →  Alterar       A  Avançar       B  Voltar";
@@ -191,13 +197,14 @@ function renderPanel() {
   } else if(kind==="keyboard") {
     title("Buscar",query+"▏");
     const found=filteredGames({...data,query});
+    if(data.scope) text("Nesta lista · LB para buscar em todos");
     text(found.length+" resultados"); for (const g of found.slice(0,4)) text(displayTitle(g.name));
     width=6;size=36;
     for(const ch of "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") add(ch,()=>{if(query.length<40)query+=ch;renderPanel();});
     foot.textContent="A  Digitar      X  Apagar      RB  Espaço      Y  Aplicar      B  Cancelar";
   } else if(kind==="results") {
     title("Resultados",data.length.toLocaleString("pt-BR")+" jogos");
-    const game=data[state.index]; if(game?.cover)hero(cover(game)); if(game) text(game.name);
+    const game=data[state.index]; if(game && cover(game))hero(cover(game)); if(game) text(game.name);
     // Only allocate the visible actions in large result sets.
     const first=Math.floor(state.index/size)*size;
     actions.length=first;
@@ -206,7 +213,7 @@ function renderPanel() {
   } else if(kind==="card") {
     const g=data,rec=entryFor(g),capture=saved.find(s=>s.game===g)?.history[0]?.thumb;
     title(displayTitle(g.name),[g.system,g.year,genreOf(g),g.tags[0]?g.tags[0]+"P":"",g.developer].filter(Boolean).join("  ·  "));
-    if(g.cover)hero(cover(g));
+    if(g.cover || g.square)hero(coverUrl(g,true));
     if(g.description)text(g.description);
     text([g.core,rec.launches?rec.launches+" aberturas":"",rec.rating?rec.rating+" / 5":""].filter(Boolean).join("  ·  "));
     add("Jogar",()=>post("launch",{id:g.id}));
@@ -221,7 +228,7 @@ function renderPanel() {
   } else if(kind==="details") {
     const guide=galaxyControls(data);
     title(guide?"Controles e detalhes":"Detalhes",data.system);
-    if(data.cover)hero(cover(data));
+    if(data.cover || data.square)hero(cover(data));
     text(data.name);text(data.core||"");
     if(guide){
       for(const line of guide) list.append(label("div",line));
@@ -256,7 +263,7 @@ function renderPanel() {
     text(stats.total+" aberturas · "+stats.distinct+" jogos");text(stats.minutes+" fora do Bloom em sessões com retorno.");
     const map=new Map(all.map(g=>[g.key,g]));
     const best=map.get(stats.ranking[0]?.[0]);
-    if(best){if(best.cover)hero(cover(best));text("Mais aberto · "+displayTitle(best.name));}
+    if(best){if(best.cover || best.square)hero(cover(best));text("Mais aberto · "+displayTitle(best.name));}
     for(const s of sessions.filter(s=>new Date(s.start).getFullYear()===year)) {
       const g=map.get(s.key);if(g)gameRow(g,stamp(s.start)+(s.duration?" · "+lengthOf(s.duration):""));
     }
@@ -265,7 +272,7 @@ function renderPanel() {
     const years=new Map();
     for(const g of all)if(g.year){if(!years.has(g.year))years.set(g.year,[]);years.get(g.year).push(g);}
     for(const [y,games] of [...years].sort(([a],[b])=>a-b))add(String(y),()=>showPanel("results",games),games.length+" jogos");
-    const first=years.get(Number(actions[state.index]?.name))?.[0];if(first?.cover)hero(cover(first));
+    const first=years.get(Number(actions[state.index]?.name))?.[0];if(first?.cover || first?.square)hero(cover(first));
     text("Datas extraídas do catálogo local.");
   } else if(kind==="album") {
     title("Álbum de memórias","Capturas dos saves compartilhados");
@@ -306,7 +313,7 @@ function renderPanel() {
   } else if(kind==="report") {
     const g=data,r=entryFor(g);
     title("Bloom Doctor",displayTitle(g.name));
-    if(g.cover)hero(cover(g));
+    if(g.cover || g.square)hero(cover(g));
     text(g.system+" · "+(g.core||"Emulador"));
     if(r.checked)text(stamp(r.checked)+" · "+(r.failure||"Chamada aceita pelo Xbox"));
     text(r.issue==="Controle"?"Compare o direcional e o analógico no emulador. Confira o remapeamento da porta 1.":r.issue==="Tela preta"?"Abra o mesmo arquivo direto no emulador e confira o núcleo e a BIOS.":g.controls||"Registre como o jogo funcionou neste console.");
@@ -318,8 +325,9 @@ function renderPanel() {
     add("Voltar",popPanel);
   } else if(kind==="audit") {
     title("Verificação local","Catálogo do SSD");
-    const missing=all.filter(g=>!g.cover);
+    const missing=all.filter(g=>!g.cover && !g.square);
     text(missing.length+" jogos sem capa registrada");
+    text(all.filter(g=>g.square).length+" capas quadradas no índice");
     text("A lista verifica referências. A abertura no emulador depende do núcleo e dos arquivos do jogo.");
     if(party.audit)for(const note of party.audit)text(note);
     if(missing.length)add("Ver jogos sem capa",()=>showPanel("results",missing));
@@ -373,7 +381,14 @@ function panelInput(key) {
   if(s.kind==="keyboard"){
     if(key==="x")query=query.slice(0,-1);
     if(key==="rb"&&query.length<40)query+=" ";
-    if(key==="y"){s.data.query=query.trim();return popPanel();}
+    if(key==="lb" && s.data.scope) s.data.scope=null;
+    if(key==="y"){
+      s.data.query=query.trim();
+      if (!s.data.quick) return popPanel();
+      const found=filteredGames(s.data);
+      if (found.length) return showPanel("results",found);
+      return notify("Nenhum jogo encontrado.");
+    }
   }
   if(s.kind==="history" && (key==="lb"||key==="rb")){
     s.year=Math.min(new Date().getFullYear(),(s.year??new Date().getFullYear())+(key==="lb"?-1:1));s.index=0;

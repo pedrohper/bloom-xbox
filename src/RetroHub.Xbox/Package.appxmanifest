@@ -36,6 +36,7 @@
             <uap:SupportedFileTypes>
               <uap:FileType>.xml</uap:FileType>
               <uap:FileType>.cfg</uap:FileType>
+              <uap:FileType>.webp</uap:FileType>
               <uap:FileType>.jpg</uap:FileType>
               <uap:FileType>.wav</uap:FileType>
               <uap:FileType>.png</uap:FileType>
