@@ -123,6 +123,14 @@ function filteredGames(filter) {
     (!filter.system || g.system===filter.system) && (!filter.genre || genreOf(g)===filter.genre)
     && (!filter.players || g.tags[0]>=filter.players));
 }
+// Xbox remaps shipped on the SSD, not the default Wiimote bindings.
+function galaxyControls(game) {
+  if (!/^(nintendo )?wii$/.test(fold(game.system || "")) ||
+      !/^super mario galaxy( 2)?$/.test(fold(displayTitle(game.name)))) return null;
+  return ["X ou RB  ·  Girar (sacudir)", "A  ·  Pular", "B ou LT  ·  Agachar",
+    "RT  ·  Atirar estrelas", "Analógico direito  ·  Mover o ponteiro",
+    "Analógico esquerdo  ·  Andar", "Y ou LB  ·  Câmera", "Menu  ·  Pausar"];
+}
 function renderPanel() {
   const state=trail.at(-1), {kind,data}=state;
   const host=panel();
@@ -211,9 +219,14 @@ function renderPanel() {
     if(saveIndex>=0)add("Ver saves",()=>{closePanel();slot=saveIndex;openSaves();},stamp(saved[saveIndex].history[0].date));
     if(capture)add("Ver capturas",()=>showPanel("album",saved.find(s=>s.game===g).history.filter(h=>h.thumb)));
   } else if(kind==="details") {
-    title("Detalhes",data.system);
+    const guide=galaxyControls(data);
+    title(guide?"Controles e detalhes":"Detalhes",data.system);
     if(data.cover)hero(cover(data));
-    text(data.name);text(data.core||"");text(data.controls || "Consulte o mapeamento no menu do emulador.");
+    text(data.name);text(data.core||"");
+    if(guide){
+      for(const line of guide) list.append(label("div",line));
+      foot.textContent="Mapeamento do SSD　　 B  Voltar";
+    } else text(data.controls || "Consulte o mapeamento no menu do emulador.");
     text(data.description||"");add("Voltar",popPanel);
   } else if(kind==="personal") {
     title("Minha coleção",profile);hero(icon(avatar));text(sessions.length+" aberturas registradas");

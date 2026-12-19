@@ -82,3 +82,13 @@ test("startup requires a player and keeps the cursor on the four profiles", () =
   assert.equal(gridMove(2,4,4,"left"),1);
   vm.runInContext("trail=[]",context);
 });
+
+test("Xbox shake guide is restricted to the Wii Galaxy games", () => {
+  for (const name of ["Super Mario Galaxy","Super Mario Galaxy 2"]) {
+    const lines=context.galaxyControls({name,system:"Nintendo Wii"});
+    assert.ok(lines.some(line=>line.includes("X ou RB")));
+    assert.ok(lines.some(line=>line.includes("ponteiro")));
+  }
+  assert.equal(context.galaxyControls({name:"Super Mario Galaxy",system:"Switch"}),null);
+  assert.equal(context.galaxyControls({name:"Super Mario Galaxy 3",system:"Wii"}),null);
+});
