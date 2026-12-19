@@ -1,9 +1,11 @@
 <!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>bloom · Festa</title><link rel="stylesheet" href="/party.css"><script defer src="/party.js"></script>
-<header><b>bloom</b><span>Festa</span></header>
+<header><b>bloom</b><span>Festa</span><button id="openLibrary" aria-controls="library">Biblioteca</button></header>
 <p id="notice" role="status"></p><main>
 <section><h1>Qual é o próximo jogo?</h1><p id="votes"></p><p id="countdown" role="timer" hidden></p><div id="options"></div><div class="host" hidden><button id="close">Encerrar votação</button><label id="timing" hidden>Tempo da próxima votação<select id="seconds"><option value="0">Sem tempo</option><option value="60">1 minuto</option><option value="120">2 minutos</option><option value="300">5 minutos</option></select></label><button id="new">Nova votação</button></div></section>
 <section class="host" hidden><h2>Organizar torneio</h2><label>Nomes separados por vírgula<input id="names" maxlength="450" placeholder="Pedro, Ronaldo, Gustavo, Mateus"></label><button id="teams">Sortear duplas</button><button id="start">Individual</button><button id="pairs">Em duplas</button></section>
 <section><h2>Torneio</h2><div id="bracket"></div></section>
 <section><h2>Ranking de vitórias</h2><ol id="ranking"></ol></section>
 <section id="history" hidden><h2>Campeões recentes</h2><ul id="champions"></ul></section>
-<section><h2>Catálogo do servidor</h2><input id="search" type="search" aria-label="Buscar no catálogo" placeholder="Buscar jogo ou plataforma"><div id="games"></div><button id="more">Ver mais</button></section></main></html>
+<section id="library" hidden><h1>Biblioteca</h1>
+<div class="filters"><button id="featured" aria-pressed="true">Seleção da casa</button><button id="everything" aria-pressed="false">Todos</button></div>
+<select aria-label="Plataforma" id="system"><option value="">Todas as plataformas</option></select><input id="search" type="search" aria-label="Buscar no catálogo" placeholder="Buscar jogo ou plataforma"><p id="count" role="status"></p><button id="clearTV" class="host" hidden>Limpar seleção da TV</button><p id="tvStatus" role="status"></p><div id="games"></div><button id="more">Ver mais</button></section></main></html>

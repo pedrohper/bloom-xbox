@@ -16,3 +16,28 @@ button:disabled{opacity:.8;cursor:auto}
 #timing:not([hidden]){display:block;margin:12px 0 4px}
 #ranking li,#champions li{padding:6px 0}
 @media(min-width:760px){main{grid-template-columns:1fr 1fr}}
+header button{margin-left:auto;font-size:.94rem}
+main:has(#library:not([hidden]))>section:not(#library){display:none}
+#library{grid-column:1/-1}
+.filters{display:flex;gap:6px;margin-bottom:10px}
+.filters button{flex:1;margin:0;padding:8px;font-size:.95rem}
+#games{display:grid;gap:14px}
+#games.squares{grid-template-columns:repeat(auto-fill,minmax(min(100%,132px),1fr))}
+#games>*{min-width:0;text-align:left;overflow-wrap:anywhere;display:grid;align-content:start;border-radius:14px;margin:0;gap:4px}
+#games button{padding:8px}
+#games img{display:block;width:100%;aspect-ratio:1;border-radius:12px;margin-bottom:4px}
+#games:not(.squares) img{display:none}
+#games small{opacity:.85}
+#games:not(.squares)>article{padding:8px 0;border-bottom:1px solid #ffffff20}
+#more{margin-top:18px;width:100%}
+@media(max-width:520px){
+ body{padding:12px} section{padding:15px}
+ #games.squares{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 10px}
+ #games strong{font-size:.93rem;line-height:1.2}
+}
+input::placeholder{color:#cad3ea;opacity:1}
+:focus-visible{outline:3px solid #79e5d8;outline-offset:3px}
+#tvStatus:empty{display:none}
+#tvStatus:not(:empty){position:sticky;top:8px;padding:12px;background:#143b42;color:#b6fff2;border-radius:14px;box-shadow:0 4px 16px #08112266}
+#games button:focus-visible{outline-offset:1px}
+@media(hover:none){button:hover:not([aria-pressed=true]){background:#354161;color:inherit}}

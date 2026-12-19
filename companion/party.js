@@ -64,7 +64,12 @@ async function act(action,value,id){
   if(!r.ok)throw Error(s.error||"Falha ao atualizar.");
   if(action==="vote")localStorage.setItem("vote",id+":"+value);
   if(v===version){
-   el("notice").textContent=action==="select"?"Seleção atualizada. Na TV, abra Festa e escolha Placar e votação.":"";ends=remaining===null?null:performance.now()+remaining;
+   if(action==="select"){
+    el("tvStatus").textContent=value===null?"Seleção removida.":catalog[value].title+" · Disponível por 10 minutos em Festa → Placar e votação.";
+    clearTimeout(tvTimer);
+    tvTimer=setTimeout(()=>{el("tvStatus").textContent="";},value===null?4000:600000);
+   }
+   el("notice").textContent="";ends=remaining===null?null:performance.now()+remaining;
    if(action||JSON.stringify(s)!==JSON.stringify(current))draw(s);
    tick();
   }
@@ -74,14 +79,46 @@ const names=()=>el("names").value.split(",").map(n=>n.trim()).filter(Boolean);
 el("new").onclick=()=>act("poll",Number(el("seconds").value));el("close").onclick=()=>act("close");
 el("start").onclick=()=>act("start",names());el("teams").onclick=()=>act("teams",names());
 el("pairs").onclick=()=>act("start",current.teams);
+let featured=true,tvTimer;
+const fold=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
 function search(){
- const found=catalog.filter(g=>(g.title+" "+g.system).toLowerCase().includes(el("search").value.trim().toLowerCase()));
+ const term=fold(el("search").value),system=el("system").value;
+ const found=catalog.filter(g=>(!featured||g.art)&&(!system||system===g.system)&&fold(g.title+" "+g.system).includes(term));
+ if(featured)found.sort((a,b)=>a.art-b.art);
+ el("featured").setAttribute("aria-pressed",String(featured));
+ el("everything").setAttribute("aria-pressed",String(!featured));
  el("games").replaceChildren();
- if(host)line("games","Limpar seleção da TV",()=>act("select",null));
- for(const g of found.slice(0,limit))line("games",g.title+" · "+g.system+(host?" · Enviar à TV":""),host?()=>act("select",catalog.indexOf(g)):null);
+ el("games").className=featured?"squares":"";
+ el("count").textContent=found.length?(found.length===1?"1 jogo":found.length.toLocaleString("pt-BR")+" jogos")+(host?" · Toque para enviar à TV":""):"Nenhum jogo encontrado.";
+ for(const g of found.slice(0,limit)){
+   const card=line("games","",host?()=>act("select",catalog.indexOf(g)):null,"article");
+   if(featured && g.art){
+     const img=document.createElement("img");
+     img.loading="lazy";img.alt="";img.src="/art/"+g.art;
+     img.onerror=()=>img.remove();card.append(img);
+   }
+   const title=document.createElement("strong"),sub=document.createElement("small");
+   title.textContent=g.title;sub.textContent=g.system;card.append(title);card.append(sub);
+ }
  el("more").hidden=limit>=found.length;
- if(!found.length)line("games","Nenhum jogo encontrado.");
 }
-el("search").oninput=()=>{limit=15;search();};el("more").onclick=()=>{limit+=15;search();};
-fetch("/games").then(r=>r.json()).then(g=>{catalog=g;search();}).catch(()=>line("games","Catálogo indisponível."));
+function resetList(){limit=15;search();}
+el("openLibrary").onclick=()=>{
+ const open=el("library").hidden;
+ el("library").hidden=!open;
+ el("openLibrary").textContent=open?"Voltar à festa":"Biblioteca";
+ window.scrollTo(0,0);
+};
+el("clearTV").onclick=()=>act("select",null);
+el("featured").onclick=()=>{featured=true;resetList();};
+el("everything").onclick=()=>{featured=false;resetList();};
+el("search").oninput=el("system").onchange=resetList;
+el("more").onclick=()=>{limit+=15;search();};
+fetch("/games").then(r=>r.json()).then(g=>{
+ catalog=g;featured=g.some(item=>item.art);el("featured").hidden=!featured;
+ for(const sys of [...new Set(g.map(item=>item.system))].sort()){
+   const option=document.createElement("option");option.textContent=option.value=sys;el("system").append(option);
+ }
+ search();
+}).catch(()=>line("games","Catálogo indisponível."));
 act();setInterval(()=>{if(!document.hidden)act();},3000);setInterval(tick,500);

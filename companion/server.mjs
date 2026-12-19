@@ -30,7 +30,16 @@ function browserState(){
   // A duration avoids comparing the clocks of the phone and the server.
   return {...s,remaining:endsAt&&!s.poll.closed?Math.max(0,endsAt-Date.now()):null,champions:state.champions.slice(0,10)};
 }
-let selection,selectionExpiry=0;
+// Keep the Xbox catalog indices stable even when the phone sorts the featured games.
+const artDir=join(root,'art'),covers=new Map();
+const gameKey=g=>JSON.stringify([g.system,g.title]);
+try {
+ for(const g of JSON.parse(fs.readFileSync(join(artDir,'index.json'),'utf8'))){
+  if(Number.isSafeInteger(g.id)&&g.id>0&&fs.existsSync(join(artDir,g.id+'.webp')))covers.set(gameKey(g),g.id);
+ }
+} catch { covers.clear(); }
+const mobile=catalog.map(g=>({...g,art:covers.get(gameKey(g))}));
+const publicArt=new Set(mobile.map(g=>g.art).filter(Boolean));
 http.createServer(async(req,res)=>{
  const send=(code,obj)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(obj));};
  res.setHeader('Cache-Control','no-store');
@@ -49,10 +58,20 @@ http.createServer(async(req,res)=>{
       if(Date.now()-checked<600000)health={checked,online,total,matches};
     } catch { /* Party remains usable without the optional backup monitor. */ }
     const screen={...snapshot(),health};
-    if(selection && Date.now()<selectionExpiry)screen.selection=selection;
+    if(state.selection && Date.now()<state.selectionExpiry)screen.selection=state.selection;
     return send(200,screen);
   }
-  if(path==='/games')return send(200,catalog);
+  if(path==='/games')return send(200,mobile);
+  const image=/^\/art\/([1-9]\d{0,8})$/.exec(path);
+  if(image&&publicArt.has(Number(image[1]))){
+    const file=fs.createReadStream(join(artDir,image[1]+'.webp'));
+    file.on('error',()=>res.headersSent?res.destroy():send(404,{}));
+    file.once('open',()=>{
+      res.writeHead(200,{'Content-Type':'image/webp','Cache-Control':'private, max-age=3600'});
+      file.pipe(res);
+    });
+    return;
+  }
   const mime=new Map([['/','text/html'],['/party.css','text/css'],['/party.js','text/javascript']]).get(path);
   if(!mime)return send(404,{});
   res.writeHead(200,{'Content-Type':mime+'; charset=utf-8'});
@@ -73,11 +92,10 @@ http.createServer(async(req,res)=>{
    if(req.headers.authorization!=='Bearer '+secret)return send(403,{error:'Use o QR do anfitrião.'});
    if(action==='select'){
      if(value!==null && (!Number.isInteger(value)||!catalog[value]))return send(400,{error:'Jogo fora do catálogo.'});
-     selection=value===null?null:catalog[value];
-     selectionExpiry=Date.now()+600000;
-     return send(200,browserState());
+     draft.selection=value===null?null:catalog[value];
+     draft.selectionExpiry=value===null?0:Date.now()+600000;
    }
-   if(action==='poll'){
+   else if(action==='poll'){
      const endsAt=deadline(value,Date.now());
      draft.poll={...round(),...(endsAt?{endsAt}:{})};
    }

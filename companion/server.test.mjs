@@ -127,3 +127,30 @@ test('only host can send a catalog selection to the Xbox',async t=>{
  await ok('select',null,null,true);
  assert.equal((await get('/screen')).selection,undefined);
 });
+test('a escolha da TV sobrevive ao reinício até vencer ou ser retirada', async t=>{
+ const {ok,get,restart}=await boot(t);
+ await ok('select',1,null,true);
+ await restart();
+ assert.equal((await get('/screen')).selection.title,'Two');
+ await ok('select',null,null,true);
+ await restart();
+ assert.equal((await get('/screen')).selection,undefined);
+});
+test('seleção expirada não volta para a TV',async t=>{
+ const {get}=await boot(t,{poll:oldPoll(),teams:[],wins:[],selection:{title:'One'},selectionExpiry:1});
+ assert.equal((await get('/screen')).selection,undefined);
+});
+test('só capas indexadas do catálogo são servidas',async t=>{
+ const {get,restart,file}=await boot(t);
+ const dir=join(file,'..','art');
+ fs.mkdirSync(dir);
+ fs.writeFileSync(join(dir,'index.json'),JSON.stringify([{title:'Two',id:7}]));
+ fs.writeFileSync(join(dir,'7.webp'),'fixture');
+ await restart();
+ const games=await get('/games');
+ assert.equal(games[1].art,7);
+ assert.equal(games[0].art,undefined);
+ assert.equal((await fetch(url+'/art/7')).headers.get('content-type'),'image/webp');
+ assert.equal((await fetch(url+'/art/8')).status,404);
+ assert.equal((await fetch(url+'/art/host')).status,404);
+});
