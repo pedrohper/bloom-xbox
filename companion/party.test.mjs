@@ -5,19 +5,30 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync(new URL('./party.js',import.meta.url),'utf8');
 const html=fs.readFileSync(new URL('./index.html',import.meta.url),'utf8');
-async function page(state,key='',games=[]){
+async function page(state,key='',games=[],session=new Map()){
  const node=()=>({textContent:'',value:'',hidden:false,disabled:false,children:[],attrs:{},append(n){this.children.push(n);},replaceChildren(){this.children=[];},setAttribute(k,v){this.attrs[k]=v;}});
  const ids=Object.fromEntries([...html.matchAll(/ id="(\w+)"/g)].map(m=>[m[1],node()]));
- const timers=[],sent=[],store=new Map();let now=0,current=state,nextPost;
+ const timers=[],sent=[],revoked=[],store=new Map(),requests=[],confirmations=[];let now=0,current=state,nextPost,online=true,allow=true;
  vm.runInNewContext(source,{
   document:{hidden:false,getElementById:id=>{assert.ok(ids[id],id);return ids[id];},createElement:node,querySelectorAll:()=>[]},
-  location:{hash:key?'#'+key:''},history:{replaceState(){}},crypto,performance:{now:()=>now},
+  location:{origin:'http://local',hash:key?'#'+key:''},history:{replaceState(){}},crypto,performance:{now:()=>now},
+  URL:{createObjectURL:()=> 'blob:test',revokeObjectURL:x=>revoked.push(x)},
+  confirm:text=>{confirmations.push(text);return allow;},
+  sessionStorage:{getItem:k=>session.get(k)??null,setItem:(k,v)=>session.set(k,v),removeItem:k=>session.delete(k)},
   localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},
   setInterval:(fn,ms)=>timers.push([fn,ms]),
   setTimeout:fn=>fn,clearTimeout(){},
   fetch:async(path,options)=>{
+   requests.push({path,headers:options?.headers});
+   if(!online)throw Error('sem rede');
+   if(path.startsWith('/art/'))return {ok:true,blob:async()=>({})};
    if(options?.body){
     sent.push({...JSON.parse(options.body),auth:options.headers.Authorization});
+    if(sent.at(-1).action==='pair'){
+     current=structuredClone(current);
+     current.room.pairRequired=false;current.room.host=true;
+     return {ok:true,json:async()=>({token:'sessao'})};
+    }
     if(nextPost){const response=nextPost;nextPost=null;return response;}
    }
    return {ok:true,json:async()=>structuredClone(path==='/games'?games:current)};
@@ -25,10 +36,10 @@ async function page(state,key='',games=[]){
  });
  const flush=()=>new Promise(r=>setImmediate(r));
  await flush();
- return {ids,sent,flush,
+ return {ids,sent,flush,revoked,requests,confirmations,session,online:v=>online=v,confirm:v=>allow=v,
   delayPost(){
    const {promise,resolve}=Promise.withResolvers();nextPost=promise;
-   return data=>resolve({ok:!data.error,json:async()=>structuredClone(data)});
+   return (data,status=200)=>resolve({status,ok:!data.error,json:async()=>structuredClone(data)});
   },
   set:s=>{current=s;},tick:async ms=>{now+=ms;for(const [fn] of timers)fn();await flush();},
   text:id=>ids[id].children.map(n=>n.textContent)};
@@ -134,4 +145,144 @@ test('a consulta não suprime uma recusa ao iniciar o torneio',async()=>{
  await p.tick(3000);
  reply({error:'Participantes insuficientes.'});await pending;
  assert.match(p.ids.notice.textContent,/Participantes insuficientes/);
+});
+
+const game={id:'mario',title:'Mario',system:'SNES'};
+const room=(changes={})=>({...base(),champions:[],room:{
+ id:'r1',revision:5,target:'xbox',closed:false,members:[{id:'A1',name:'Ana',icon:0}],
+ queue:[{id:'f1',game}],history:[],undoable:false,...changes
+}});
+const hostRoom=(changes={})=>room({host:true,invite:'convite',archives:[],...changes});
+test('anfitrião troca QR por sessão da aba e protege acesso ao catálogo',async()=>{
+ const p=await page(room({pairRequired:true}),'raiz',[game]);
+ assert.equal(p.sent[0].action,'pair');assert.equal(p.sent[0].auth,'Bearer raiz');
+ assert(!Array.from(p.session.values()).includes('raiz'));
+ assert.equal(p.requests.find(x=>x.path==='/games').headers.Authorization,'Bearer sessao');
+ const again=await page(hostRoom(),'',[],p.session);
+ assert.equal(again.requests[0].headers.Authorization,'Bearer sessao');
+ assert.equal(again.ids.invite.value,'http://local/#join=convite');
+});
+test('convidado recebe placar e entra com convite e identidade privada',async()=>{
+ const observer=await page(room());
+ assert(observer.ids.openLibrary.hidden && observer.ids.joinBox.hidden);
+ assert(!observer.requests.some(x=>x.path==='/games'));
+ const p=await page(room(),'join=xyz');
+ assert(!p.ids.joinBox.hidden);
+ assert.equal(p.requests[0].headers['X-Bloom-Invite'],'xyz');
+ p.ids.nickname.value=' Bia ';p.ids.icon.value='4';
+ await p.ids.join.onclick();
+ assert.deepEqual(p.sent[0].value,{name:'Bia',icon:4});
+ assert.equal(p.sent[0].action,'join');assert.equal(p.sent[0].auth,undefined);
+ assert.equal(p.sent[0].player,p.requests[0].headers['X-Bloom-Player']);
+ assert.equal(p.sent[0].revision,5);assert.equal(p.sent[0].roomId,'r1');
+ assert.match(p.sent[0].requestId,/^[a-f0-9]{32}$/);
+ p.set(room({revision:6,me:'A1'}));await p.tick(3000);
+ assert(p.ids.joinBox.hidden);assert.match(p.ids.identity.textContent,/Ana/);
+ assert(!p.requests.some(x=>x.path==='/games'));
+});
+test('fila identifica jogo e item por ID, confirma transição e só anuncia destino aceito',async()=>{
+ const p=await page(hostRoom(),'host',[game]);
+ await p.ids.enqueue.onclick();await p.ids.games.children[0].onclick();
+ assert.equal(p.sent[0].action,'enqueue');assert.equal(p.sent[0].value,game.id);
+ await p.ids.next.onclick();assert.equal(p.sent[1].value,'f1');
+ p.ids.device.value='switch';p.confirm(false);await p.ids.transfer.onclick();
+ assert.equal(p.sent.length,2);
+ p.confirm(true);const reply=p.delayPost(),pending=p.ids.transfer.onclick();
+ assert.doesNotMatch(p.ids.destination.textContent,/Switch/);
+ reply(hostRoom({revision:6,target:'switch'}));await pending;
+ assert.equal(p.sent[2].value,'switch');assert.match(p.ids.destination.textContent,/Abra o jogo no Switch/);
+});
+test('pontuação exige prévia e mantém o rascunho até reconfirmação manual após conflito',async()=>{
+ const p=await page(hostRoom(),'host');
+ const score=()=>p.ids.members.children.find(n=>n.textContent.includes('Ponto'));
+ p.confirm(false);await score().onclick();assert.equal(p.sent.length,0);
+ p.confirm(true);
+ const reply=p.delayPost(),pending=score().onclick();
+ p.set({...hostRoom({revision:6}),ranking:[['Ana',1]]});
+ reply({error:'Revisão antiga.'},409);await pending;await p.flush();
+ assert.equal(p.sent.length,1);assert.equal(p.sent[0].value,'A1');
+ assert.equal(p.sent[0].action,'point');assert.equal(p.sent[0].revision,5);
+ assert(!p.ids.draft.hidden);assert.match(p.ids.pending.textContent,/Ana/);
+ assert.match(p.ids.ranking.children[0].textContent,/1/);
+ await p.ids.retry.onclick();assert.equal(p.sent.length,2);
+ assert.equal(p.sent[0].requestId,p.sent[1].requestId);
+ assert.equal(p.sent[1].revision,6);assert.match(p.confirmations.at(-1),/Ana.*2/);
+ assert(p.ids.draft.hidden);
+});
+test('queda de rede deixa último placar e rascunho, sem reenvio automático',async()=>{
+ const p=await page({...hostRoom(),ranking:[['Ana',2]]},'host');
+ p.online(false);
+ await p.ids.members.children.find(n=>n.textContent.includes('Ponto')).onclick();
+ await p.tick(3000);
+ assert.match(p.ids.connection.textContent,/Reconectando.*\d{2}:\d{2}/);
+ assert.match(p.ids.pending.textContent,/Ainda não enviado/);
+ assert.match(p.ids.ranking.children[0].textContent,/Ana.*2/);
+ p.online(true);await p.tick(3000);
+ assert.equal(p.sent.length,0);assert(!p.ids.draft.hidden);
+ p.set(hostRoom({id:'r2',revision:1}));await p.tick(3000);
+ assert(p.ids.draft.hidden);
+});
+test('sala fechada oculta convite e ações, organiza nova sala com um toque',async()=>{
+ const p=await page(hostRoom({closed:true}),'host');
+ assert(p.ids.manage.hidden && p.ids.openLibrary.hidden);
+ assert(!p.ids.reopen.hidden);assert.equal(p.ids.invite.value,'');
+ await p.ids.reopen.onclick();assert.equal(p.sent[0].action,'reopen');
+});
+test('capas privadas usam a sessão e liberam o arquivo ao trocar a busca',async()=>{
+ const p=await page(hostRoom(),'host',[{...game,art:7}]);
+ assert.equal(p.requests.find(x=>x.path==='/art/7').headers.Authorization,'Bearer host');
+ p.ids.search.value='xyz';p.ids.search.oninput();
+ assert.deepEqual(p.revoked,['blob:test']);
+});
+test('organizador inscreve jogador local, prioriza item da fila e sorteia voto encerrado',async()=>{
+ const state=hostRoom({queue:[{id:'f1',game},{id:'f2',game}]});state.poll.closed=true;
+ const p=await page(state,'host');p.ids.nickname.value='Gui';p.ids.icon.value='1';
+ await p.ids.join.onclick();assert.equal(p.sent[0].action,'add');
+ await p.ids.queue.children.find(b=>b.textContent.includes('Subir')).onclick();
+ assert.equal(p.sent[1].action,'up');assert.equal(p.sent[1].value,'f2');
+ await p.ids.draw.onclick();assert.equal(p.sent[2].action,'draw');
+});
+test('reconexão reconhece perda da sessão de organização e apaga o catálogo',async()=>{
+ const p=await page(hostRoom(),'host',[game]);
+ p.set(room());await p.tick(3000);
+ assert.equal(p.ids.games.children.length,0);assert.equal(p.ids.invite.value,'');
+ assert.match(p.ids.notice.textContent,/organiza|anfitrião/i);
+ await p.tick(3000);
+ assert.equal(p.requests.at(-1).headers.Authorization,undefined);
+});
+test('convite expirado não oferece cadastro e sala encerrada remove opções antes exibidas',async()=>{
+ const p=await page(room({invited:false}),'join=test');
+ assert(p.ids.joinBox.hidden);assert.match(p.ids.identity.textContent,/novo convite/);
+ const closed=room({closed:true,revision:6});closed.poll={...closed.poll,closed:true,choices:[]};closed.tally=[];
+ p.set(closed);await p.tick(3000);
+ assert.equal(p.ids.options.children.length,0);
+});
+test('bloqueia transição offline até a leitura do placar mais recente',async()=>{
+ const p=await page(hostRoom(),'host');
+ p.online(false);await p.tick(3000);
+ assert.equal(p.ids.transfer.disabled,true);p.online(true);await p.tick(3000);
+ assert.equal(p.ids.transfer.disabled,false);
+ assert.equal(p.ids.notice.textContent,'');
+});
+test('nomes de convidados com vírgulas são preservados ao criar duplas',async()=>{
+ const members=['Leo, Jr','Ana','Bia','Beto'].map((name,id)=>({id,name,icon:1}));
+ const p=await page(hostRoom({members}),'host');
+ p.ids.roster.onclick();await p.ids.teams.onclick();
+ assert.deepEqual(p.sent[0].value,members.map(m=>m.name));
+});
+test('resultado interrompido é recuperado apenas na mesma sala e por um organizador',async()=>{
+ const p=await page(hostRoom(),'host');
+ p.online(false);await p.ids.members.children.find(b=>b.textContent.includes('Ponto')).onclick();
+ const resumed=await page(hostRoom(),'host',[],p.session);
+ assert(!resumed.ids.draft.hidden);assert.match(resumed.ids.pending.textContent,/Ana/);
+ const guest=await page(room(),'join=guest',[],p.session);
+ assert(guest.ids.draft.hidden);
+ assert.equal(guest.ids.pending.textContent,'');
+});
+test('botão envia identificador do confronto e reflete o voto registrado no servidor',async()=>{
+ const state={...hostRoom({matchId:'partida-11',myVote:0}),t:{id:'t1',round:1,waiting:['Ana','Bia'],next:[],results:[]}};
+ const p=await page(state,'host');
+ await p.ids.bracket.children.find(n=>n.textContent==='Ana venceu').onclick();
+ assert.equal(p.sent[0].id,'partida-11');
+ assert.equal(p.ids.options.children[0].attrs['aria-pressed'],'true');
 });

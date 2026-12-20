@@ -380,3 +380,180 @@ test("a party card cannot display or modify personal favorites, ratings or compl
   assert.deepEqual(await read(page,"favorites"),["s|rom/Teste.zip"]);
   assert.deepEqual(await read(page,"records"),{"s|rom/Teste.zip":{stage:"Zerado",rating:5}});
 });
+
+const screen = (revision=3, id="sala") => ({
+  room:{id,revision,closed:false,target:"switch",members:[{id:"p",name:"Ana",icon:1},{id:"q",name:"Beto",icon:2}],
+    queue:[{id:"q1",game:{id:"g1",title:"Corrida",system:"SNES"}}],
+    history:[{id:"h1",winner:"Ana",at:1700000000000,target:"xbox",kind:"point",game:{title:"Futebol",system:"SNES"}}]},
+  ranking:[["Ana",2]],poll:{choices:[{id:"g2",title:"Teste",system:"SNES"}]},tally:[1]
+});
+async function roomTV(t) {
+  const app=await withExtras(t);
+  await app.press("right","right","right","a","down","down","down","a");
+  assert.equal(await app.page.locator("#plus").getAttribute("data-view"),"score");
+  assert.ok(await app.page.evaluate(()=>messages.some(m=>m.type==="party")));
+  return {...app,publish:state=>app.send({type:"partyState",state}),panel:app.page.locator("#plus")};
+}
+
+test("TV shows the destination, queue and manual results without dispatching a game",async t=>{
+  const {press,publish,panel,launches}=await roomTV(t);
+  await publish(screen());
+  const body=await panel.innerText();
+  assert.match(body,/Switch/);
+  assert.match(body,/Ana.*2/);
+  assert.match(body,/Corrida/);
+  assert.match(body,/Futebol/);
+  assert.match(body,/\d{2}:\d{2}/);
+  await press("down","a","a");
+  assert.deepEqual(await launches(),[]);
+});
+
+test("TV keeps the last score and focused control on failure and duplicate updates",async t=>{
+  const {page,press,publish,panel}=await roomTV(t);
+  await publish(screen());
+  await press("down");
+  await page.evaluate(()=>window.previousFocus=document.activeElement);
+  await publish();
+  assert.match(await panel.innerText(),/Reconectando/);
+  assert.match(await panel.innerText(),/Ana.*2/);
+  assert.equal(await page.evaluate(()=>document.activeElement===window.previousFocus),true);
+  await publish({...screen(),room:{id:"sala",revision:3,history:null}});
+  assert.match(await panel.innerText(),/Reconectando/);
+  await publish(screen());
+  assert.doesNotMatch(await panel.innerText(),/Reconectando/);
+  assert.equal(await page.evaluate(()=>document.activeElement===window.previousFocus),true);
+  await publish({...screen(4),poll:{choices:[]},tally:[]});
+  assert.match(await page.evaluate(()=>document.activeElement.textContent),/Corrida/);
+});
+
+test("a late response cannot revive a closed room or replace a new room",async t=>{
+  const {publish,panel}=await roomTV(t);
+  await publish(screen());
+  await publish({...screen(2),ranking:[["Beto",8]]});
+  assert.match(await panel.innerText(),/Ana.*2/);
+  const closed=screen(4);closed.room.closed=true;
+  await publish(closed);
+  await publish(screen(3));
+  assert.match(await panel.innerText(),/encerrada/i);
+  assert.doesNotMatch(await panel.innerText(),/Ana|Corrida|Futebol/);
+  const fresh=screen(0,"nova");fresh.room.target="android";
+  await publish(fresh);
+  await publish(screen(4));
+  assert.match(await panel.innerText(),/Android/);
+});
+
+test("a legacy host QR never appears on the TV, including Pedro's personal profile",async t=>{
+  const {page,send,press}=await start(t,cartridge);
+  await send({type:"catalog",systems:cartridge,extras:JSON.stringify({...extraData,party:{
+    url:"http://example.invalid",host:"/master.svg",qr:"/party.svg"
+  }})});
+  await press("a","down","right","right","a");
+  const panel=page.locator("#plus");
+  assert.doesNotMatch(await panel.innerText(),/Organizar pelo celular/);
+  assert.match(await panel.innerText(),/convite/i);
+  assert.equal(await page.evaluate(()=>Object.hasOwn(party,"host")),false);
+  assert.equal(await panel.locator('img[src="/master.svg"]').count(),0);
+});
+
+test("score tabs show zero points, finished matches and a long queue across pages",async t=>{
+  const {page,panel,publish,press,launches}=await roomTV(t);
+  const data=screen();
+  data.room.queue=Array.from({length:9},(_,i)=>({id:String(i),game:{title:"Fila "+i,system:"SNES"}}));
+  data.room.history.push({id:"h2",at:1700000001000,winner:"Beto",target:"phone",kind:"point"});
+  await publish(data);
+  await press("rt");
+  assert.match(await page.evaluate(()=>document.activeElement.textContent),/Fila 5/);
+  await press("rb");
+  assert.match(await panel.locator(".plus-list").innerText(),/Beto\s+0 vitórias/);
+  await press("rb");
+  assert.match(await panel.locator(".plus-list").innerText(),/Beto\s+Celular/);
+  assert.match(await page.evaluate(()=>document.activeElement.textContent),/Beto/);
+  await press("a","lb","a");
+  assert.deepEqual(await launches(),[]);
+});
+
+test("stale replies cannot clear the offline warning after reopening the score",async t=>{
+  const {panel,publish,press}=await roomTV(t);
+  await publish(screen());
+  await publish();
+  await publish(screen(2));
+  await press("b","a");
+  assert.match(await panel.innerText(),/Reconectando/);
+});
+
+test("an unexpected payload cannot replace the last valid ranking or put HTML in the DOM",async t=>{
+  const {page,panel,publish}=await roomTV(t);
+  const data=screen();
+  data.room.queue[0].game.title="<img src='missing' onerror='window.injected=true'>";
+  await publish(data);
+  assert.equal(await panel.locator("img").count(),0);
+  assert.equal(await page.evaluate(()=>window.injected),undefined);
+  await publish({...screen(5),ranking:[["Beto",-1]]});
+  assert.match(await panel.innerText(),/Reconectando/);
+  assert.match(await panel.innerText(),/Ana.*2/);
+});
+
+test("companion snapshot after a Switch handoff shows the same 2–0 on the Xbox",async t=>{
+  const {init,apply,snapshot}=await import("../../companion/room.mjs");
+  const {publish,panel,press,launches}=await roomTV(t);
+  const pool=[{title:"Teste",id:"game",system:"SNES"}];
+  let now=1700000000000;
+  let saved=init(null,pool,now);
+  const act=(action,value)=>apply(saved,{host:true},{
+    action,value,roomId:saved.room.id,revision:saved.room.revision,
+    requestId:String(now++).padStart(32,"0")
+  },{pool,games:new Map([["game",pool[0]]])},now);
+  act("add",{name:"Ana",icon:1});
+  act("add",{name:"Beto",icon:2});
+  act("transfer","switch");
+  act("select","game");
+  await publish(snapshot(saved,{},now,true));
+  await publish();
+  act("point",saved.room.members[0].id);
+  act("point",saved.room.members[0].id);
+  saved=init(JSON.parse(JSON.stringify(saved)),pool,now);
+  act("transfer","xbox");
+  await publish(snapshot(saved,{},now,true));
+  assert.match(await panel.innerText(),/Destino · Xbox/);
+  await press("rb");
+  assert.match(await panel.locator(".plus-list").innerText(),/Ana\s+2 vitórias\s+Beto\s+0 vitórias/);
+  await press("rb");
+  assert.equal(await panel.locator(".plus-item").count(),2);
+  assert.match(await panel.locator(".plus-list").innerText(),/Ana · Teste\s+Switch/);
+  act("end");
+  await publish(snapshot(saved,{},now,true));
+  assert.doesNotMatch(await panel.innerText(),/Ana|Beto/);
+  assert.deepEqual(await launches(),[]);
+});
+
+test("TV safe area keeps a full queue, scoreboard and gamepad hints visible at large text",async t=>{
+  const {page,publish,press}=await roomTV(t);
+  await page.evaluate(()=>document.documentElement.dataset.size="Grande");
+  const data=screen();
+  data.room.queue=Array.from({length:10},(_,i)=>({id:String(i),game:{title:"Jogo ".repeat(22),system:"SNES"}}));
+  data.t={waiting:["Nome muito longo ".repeat(3),"Outro nome ".repeat(4)]};
+  data.ranking=[["Ana".repeat(8),30],["Beto".repeat(6),20],["Carla".repeat(4),10]];
+  await publish(data);
+  for(const [width,height] of [[1280,720],[1920,1080]]){
+    await page.setViewportSize({width,height});
+    await press("rt");
+    const overflows=await page.evaluate(()=>[...document.querySelectorAll("#plus,.plus-side,.plus-list,.plus-head,#plus>p,.plus-item")].filter(
+      el=>el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1
+    ).map(el=>el.className||el.tagName));
+    assert.deepEqual(overflows,[]);
+  }
+});
+
+test("resuming the Xbox keeps the score but waits for fresh confirmation before saying connected",async t=>{
+  const {page,send,publish,panel}=await roomTV(t);
+  await publish(screen());
+  await send({type:"active",active:false});
+  const count=()=>page.evaluate(()=>messages.filter(m=>m.type==="party").length);
+  const before=await count();
+  await send({type:"active",active:true});
+  assert.ok(await count()>before);
+  assert.match(await panel.innerText(),/Reconectando/);
+  assert.match(await panel.innerText(),/Ana.*2/);
+  await publish(screen());
+  assert.match(await panel.innerText(),/Conectado/);
+});

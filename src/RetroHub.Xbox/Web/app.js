@@ -445,7 +445,8 @@ function setupExtras(raw, artRaw) {
   browse.hidden = saves.hidden = true;
   let extras;
   try { extras = JSON.parse(raw); } catch { extras = null; }
-  party = extras?.party || {};
+  const {url, qr, audit} = extras?.party || {};
+  party = {url, qr, audit};
   const { tags, series, logos } = extras ?? {};
   const byPath = new Map();
   for (const g of all) {
@@ -890,7 +891,7 @@ bridge.addEventListener("message", ({ data }) => {
       all = systems.flatMap(s => s.games.map(g => Object.assign(g, { system: s.name })));
       setupExtras(data.extras, data.artIndex);
       capacity = data.capacity || "";
-      live = null;
+      resetPartyScreen();
       const lookup = new Map(all.map(g => [g.key, g]));
       recent = readKeys("recent").map(k => lookup.get(k)).filter(Boolean);
       favorites = readKeys("favorites").map(k => lookup.get(k)).filter(Boolean);
@@ -911,12 +912,15 @@ bridge.addEventListener("message", ({ data }) => {
       dispatchResult(data);
       break;
     case "partyState":
-      live = data.state || null;
-      if (["score","network"].includes(trail.at(-1)?.kind)) renderPanel();
+      receivePartyScreen(data.state);
       break;
     case "active":
       launchActivity(data.active);
-      if (data.active) resetIdle();
+      if (data.active) {
+        resetIdle();
+        if (live) receivePartyScreen(null);
+        pollPanel();
+      }
       else { clearTimeout(idle); clearInterval(slide); }
       break;
     case "status":

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Xml;
 using RetroHub.Core;
+using Windows.Data.Json;
 using Windows.Storage;
 using Windows.Storage.Streams;
 
@@ -24,6 +25,22 @@ namespace RetroHub.Xbox
         public string Issue { get; private set; }
         public List<GameSystem> Systems { get; } = new List<GameSystem>();
         public List<Game> Games { get; } = new List<Game>();
+
+        // Older SSD indexes include the administrator QR. Never forward it to WebView.
+        private static string PublicExtras(string raw)
+        {
+            if (!JsonObject.TryParse(raw, out var index)) return "";
+            if (!index.TryGetValue("party", out var entry)) return raw;
+            var guest = new JsonObject();
+            if (entry.ValueType == JsonValueType.Object)
+            {
+                var party = entry.GetObject();
+                foreach (var field in new[] { "url", "qr", "audit" })
+                    if (party.TryGetValue(field, out var value)) guest[field] = value;
+            }
+            index["party"] = guest;
+            return index.Stringify();
+        }
 
         public async Task LoadAsync()
         {
@@ -70,7 +87,7 @@ namespace RetroHub.Xbox
                         {
                             var file = await Avatars.TryGetItemAsync("Bloom.cfg") as StorageFile;
                             if (file != null && (await file.GetBasicPropertiesAsync()).Size <= 4194304)
-                                Extras = await FileIO.ReadTextAsync(file);
+                                Extras = PublicExtras(await FileIO.ReadTextAsync(file));
                         }
                         catch (Exception) { Extras = ""; }
                         try

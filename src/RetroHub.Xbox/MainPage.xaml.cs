@@ -323,7 +323,7 @@ namespace RetroHub.Xbox
 
                 var path = request.AbsolutePath;
                 if (path == "/index.html" || path == "/app.css" || path == "/app.js" || path == "/plus.js" || path == "/launch.js" ||
-                    path == "/party.svg" || path == "/profile.svg" || path == "/fredoka.woff2" || path == "/nunito.woff2")
+                    path == "/score.js" || path == "/party.svg" || path == "/profile.svg" || path == "/fredoka.woff2" || path == "/nunito.woff2")
                 {
                     var contentType = path.EndsWith(".svg", StringComparison.Ordinal) ? "image/svg+xml" :
                         path.EndsWith(".woff2", StringComparison.Ordinal) ? "font/woff2" :
@@ -408,17 +408,20 @@ namespace RetroHub.Xbox
             polling = true;
             try
             {
-                if (!JsonObject.TryParse(catalog.Extras, out var index) ||
+                var currentIndex = catalog.Extras;
+                if (!JsonObject.TryParse(currentIndex, out var index) ||
                     !index.TryGetValue("party", out var party)) return;
                 var url = party.GetObject().GetNamedString("url", "");
                 if (!System.Text.RegularExpressions.Regex.IsMatch(url, @"^http://192\.168\.[0-9]{1,3}\.[0-9]{1,3}:8197/$") ||
                     !Uri.TryCreate(url, UriKind.Absolute, out var address) || address.HostNameType != UriHostNameType.IPv4) return;
                 if (lan == null) lan = new System.Net.Http.HttpClient(
                     new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false })
-                    { Timeout = TimeSpan.FromSeconds(3), MaxResponseContentBufferSize = 65536 };
+                    { Timeout = TimeSpan.FromSeconds(3), MaxResponseContentBufferSize = 262144 };
                 var text = await lan.GetStringAsync(new Uri(address, "screen"));
+                if (currentIndex != catalog.Extras) return;
                 if (JsonObject.TryParse(text, out var data))
                     Send("partyState", new JsonObject { ["state"] = data });
+                else Send("partyState", new JsonObject());
             }
             catch (Exception) { Send("partyState", new JsonObject()); }
             finally { polling = false; }

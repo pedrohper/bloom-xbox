@@ -14,7 +14,7 @@ function remember(key, value) {
 const fold = text => text.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 const panel = () => document.querySelector("#plus");
 let trail = [], records = {}, sessions = [], idle, slide, query = "";
-let styles = {}, party = {}, capacity = "", live = null;
+let styles = {}, party = {}, capacity = "";
 function pollPanel() {
   if (!document.hidden && party.url && ["score","network"].includes(trail.at(-1)?.kind)) post("party");
 }
@@ -276,21 +276,23 @@ function renderPanel() {
   } else if(kind==="party") {
     title("Festa","Abertura de jogos bloqueada para proteger os saves pessoais");
     const pool=all.filter(g=>g.tags[0]>=2);
-    if(party.qr){hero(party.qr);text("Entre pelo celular no Wi-Fi da casa.");text(party.url);}
+    if(party.qr){
+      hero(party.qr);text("Veja o placar no Wi-Fi da casa. Para votar, peça o convite ao anfitrião.");
+      text(party.url);text("O responsável organiza com o QR privado guardado fora da TV.");
+    }
     else text("Conecte o SSD com o índice da festa para usar o celular.");
     add("Sortear multiplayer",()=>openCard(pickOne(pool)),pool.length+" jogos");
     add("Escolher número de jogadores",()=>showPanel("filter",{players:2}));
     add("Desafio surpresa",()=>{state.challenge=pickOne(["Quem vencer passa o controle.","Duplas trocam de parceiro a cada rodada.","Melhor de três, sem repetir personagem.","Quem perdeu escolhe a próxima pista."]);renderPanel();});
     if(state.challenge)text(state.challenge);
     if(party.url)goto("Placar e votação","score");
-    if(!selectedProfile() && party.host)add("Organizar pelo celular",()=>showPanel("host"));
   } else if(kind==="network") {
     title("Sistema",capacity||"Armazenamento local");
     text(all.length.toLocaleString("pt-BR")+" jogos em "+systems.length+" plataformas");
-    text(live?"Festa conectada":"Festa sem conexão confirmada");
+    text(connectedParty?"Festa conectada":"Festa sem conexão confirmada");
     if(!partyContext()) {
       text(snapshot?"Índice de saves do SSD · "+snapshot:"Sem índice de saves");
-      const sync=live?.health;
+      const sync=connectedParty && live?.health;
       text(sync?.online?"WebDAV · "+sync.matches+"/"+sync.total+" arquivos iguais ao último backup do Xbox · "+stamp(sync.checked):"WebDAV sem verificação recente");
       text("A comparação usa o backup, sem ler o console ao vivo.");
     }
@@ -348,26 +350,11 @@ function renderPanel() {
     add("Abrir Saves",()=>{closePanel();openSaves();});
     if(recent[0])gameRow(recent[0],"Reabrir último jogo");
   } else if(kind==="score") {
-    title("Festa ao vivo",live?"Atualização a cada 5 s":"Aguardando servidor");
-    if(live && Array.isArray(live.ranking) && Array.isArray(live.poll?.choices) && Array.isArray(live.tally) &&
-       live.ranking.every(Array.isArray) && live.poll.choices.every(g=>typeof g?.title==="string") &&
-       (live.t?.waiting==null || Array.isArray(live.t.waiting))){
-      text(live.t?.champion?"Campeão · "+live.t.champion:live.t?.waiting?.slice(0,2).join(" × ")||"Sem torneio em andamento");
-      for(const [i,pair] of live.ranking.slice(0,4).entries())text((i+1)+" · "+pair[0]+" · "+pair[1]+" vitórias");
-      text(live.poll.closed?"Votação encerrada":"Votação aberta");
-      const received=typeof live.selection?.title==="string";
-      const options=live.poll.choices.slice(0,5);
-      if(received)options.push(live.selection);
-      options.forEach((g,i)=>{
-        const matches=all.filter(item=>item.system===g.system && (fold(displayTitle(item.name))===fold(g.title)||fold(item.key.split(/[\\/]/).pop().split(" (")[0].replace(/\.[^.]+$/,""))===fold(g.title)));
-        add(g.title,()=>{if(matches.length)openCard(matches[0]);else showPanel("filter",{query:g.title});},g===live.selection?"Do celular":String(live.tally[i]||0)+" votos");
-      });
-    }else add("Tentar novamente",pollPanel);
-  } else if(kind==="host") {
-    title("Anfitrião","Mostre este código só a quem vai organizar");
-    text("Escolha um jogo no catálogo do celular e abra Placar e votação na TV.");
-    hero(party.host);text("Controle as votações e o torneio pelo celular.");
-    add("Fechar",popPanel);
+    drawScore(state,actions,title,text);
+    head.lastElementChild.setAttribute("role","status");
+    foot.textContent=live?.room && !live.room.closed ?
+      "LB / RB  Aba     ↑ ↓  Escolher     A  "+(state.tab?"Atualizar":"Ver")+"     B  Voltar" :
+      "↑ ↓  Escolher     A  Confirmar     B  Voltar";
   }
   head.firstElementChild.id="panel-title";
   state.actions=actions;state.size=size;state.width=width;
@@ -391,6 +378,12 @@ function panelInput(key) {
   if(s.kind==="welcome" && key!=="left" && key!=="right" && key!=="a")return;
   if(key==="b") {sound("back");return popPanel();}
   if(key==="menu")return closePanel();
+  if(s.kind==="score" && live?.room && !live.room.closed && (key==="lb"||key==="rb")){
+    s.tab=((s.tab||0)+(key==="rb"?1:2))%3;
+    s.index=0;
+    sound("tab");
+    return renderPanel();
+  }
   if(s.kind==="keyboard"){
     if(key==="x")query=query.slice(0,-1);
     if(key==="rb"&&query.length<40)query+=" ";

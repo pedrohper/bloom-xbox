@@ -1,11 +1,57 @@
 <!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>bloom · Festa</title><link rel="stylesheet" href="/party.css"><script defer src="/party.js"></script>
-<header><b>bloom</b><span>Festa</span><button id="openLibrary" aria-controls="library">Biblioteca</button></header>
-<p id="notice" role="status"></p><main>
-<section><h1>Qual é o próximo jogo?</h1><p id="votes" role="status"></p><p id="countdown" role="timer" hidden></p><div id="options"></div><div class="host" hidden><button id="close">Encerrar votação</button><label id="timing" hidden>Tempo da próxima votação<select id="seconds"><option value="0">Sem tempo</option><option value="60">1 minuto</option><option value="120">2 minutos</option><option value="300">5 minutos</option></select></label><button id="new">Nova votação</button></div></section>
-<section class="host" hidden><h2>Organizar torneio</h2><label>Nomes separados por vírgula<input id="names" maxlength="450" placeholder="Pedro, Ronaldo, Gustavo, Mateus"></label><button id="teams">Sortear duplas</button><button id="start">Individual</button><button id="pairs">Em duplas</button></section>
+<header><b>bloom</b><span>Festa</span><button hidden id="openLibrary" aria-controls="library">Biblioteca</button></header>
+<p id="connection" role="status"></p>
+<p id="notice" role="status"></p>
+<aside id="draft" hidden>
+  <p id="pending" role="status"></p>
+  <button id="retry">Revisar resultado</button>
+  <button id="discard">Descartar rascunho</button>
+</aside>
+<main>
+<section id="room" hidden>
+  <h1 id="roomName">Sala da casa</h1>
+  <p id="destination"></p>
+  <p id="identity"></p>
+  <div id="joinBox" hidden>
+    <label>Nome do jogador<input id="nickname" autocomplete="nickname" maxlength="24"></label>
+    <label>Ícone<select id="icon"></select></label>
+    <button id="join">Entrar na turma</button>
+  </div>
+  <button id="reopen" hidden>Abrir nova sala</button>
+  <div id="members"></div>
+  <button id="undo" hidden>Desfazer último resultado</button>
+  <div id="manage" hidden>
+    <details><summary>Convidar e organizar</summary>
+      <label>Link dos convidados<input id="invite" readonly autocomplete="off"></label>
+      <button id="copy">Copiar convite</button>
+      <button id="rotate">Trocar convite</button>
+      <label>Continuar em<select id="device">
+        <option value="xbox">Xbox</option><option value="switch">Switch</option>
+        <option value="android">Android</option><option value="phone">Celular</option>
+      </select></label>
+      <button id="transfer">Trocar de aparelho</button>
+      <button id="revoke">Desconectar organizadores</button>
+      <button id="end">Encerrar sala</button>
+    </details>
+  </div>
+</section>
+<section id="upcoming" hidden>
+  <h2>Fila de jogos</h2>
+  <div id="queue"></div>
+  <button id="next" hidden>Sugerir primeiro jogo na TV</button>
+</section>
+<section id="results" hidden><h2>Últimas partidas</h2><ol id="events"></ol></section>
+<section id="past" hidden><h2>Salas encerradas</h2><div id="archives"></div><div id="pastScore" aria-live="polite"></div></section>
+<section><h1>Qual é o próximo jogo?</h1><p id="votes" role="status"></p><p id="countdown" role="timer" hidden></p><div id="options"></div><div class="host" hidden><button id="close">Encerrar votação</button><label id="timing" hidden>Tempo da próxima votação<select id="seconds"><option value="0">Sem tempo</option><option value="60">1 minuto</option><option value="120">2 minutos</option><option value="300">5 minutos</option></select></label><button id="new">Nova votação</button><button id="draw" hidden>Sortear entre os mais votados e adicionar à fila</button></div></section>
+<section class="host" hidden><h2>Organizar torneio</h2><label>Nomes separados por vírgula<input id="names" maxlength="450" placeholder="Pedro, Ronaldo, Gustavo, Mateus"></label><button id="roster" hidden>Usar nomes da sala</button><button id="teams">Sortear duplas</button><button id="start">Individual</button><button id="pairs">Em duplas</button></section>
 <section><h2>Torneio</h2><div id="bracket"></div></section>
 <section><h2>Ranking de vitórias</h2><ol id="ranking"></ol></section>
 <section id="history" hidden><h2>Campeões recentes</h2><ul id="champions"></ul></section>
 <section id="library" hidden><h1>Biblioteca</h1>
+<div id="mode" hidden>
+  <p>Ao escolher um jogo</p>
+  <button id="direct" aria-pressed="true">Sugerir na TV</button>
+  <button id="enqueue" aria-pressed="false">Adicionar à fila</button>
+</div>
 <div class="filters"><button id="featured" aria-pressed="true">Seleção da casa</button><button id="everything" aria-pressed="false">Todos</button></div>
 <select aria-label="Plataforma" id="system"><option value="">Todas as plataformas</option></select><input id="search" type="search" aria-label="Buscar no catálogo" placeholder="Buscar jogo ou plataforma"><p id="count" role="status"></p><button id="clearTV" class="host" hidden>Limpar seleção da TV</button><p id="tvStatus" role="status"></p><div id="games"></div><button id="more">Ver mais</button></section></main></html>
