@@ -150,6 +150,20 @@ namespace RetroHub.Xbox
                     invalid += ignored;
                     Systems.Add(system);
                     Games.AddRange(games.OrderBy(game => game.Name, StringComparer.CurrentCultureIgnoreCase));
+                    try
+                    {
+                        // Optional. A broken mod list never hides the original games.
+                        if (await folder.TryGetItemAsync("mods.xml") is StorageFile mods)
+                        {
+                            Games.AddRange(Catalog.ReadMods(system, await FileIO.ReadTextAsync(mods), out ignored));
+                            invalid += ignored;
+                        }
+                    }
+                    catch (Exception error)
+                    {
+                        detail = Describe("mods.xml de " + system.Name, error);
+                        unavailable++;
+                    }
                 }
                 catch (Exception error) when (error is IOException || error is UnauthorizedAccessException ||
                                               error is XmlException || error is InvalidDataException)

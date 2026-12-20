@@ -406,6 +406,8 @@ namespace RetroHub.Xbox
                         ["year"] = JsonValue.CreateNumberValue(item.game.Year),
                         ["description"] = JsonValue.CreateStringValue(item.game.Description),
                         ["developer"] = JsonValue.CreateStringValue(item.game.Developer),
+                        ["base"] = JsonValue.CreateStringValue(item.game.OriginalKey ?? ""),
+                        ["kind"] = JsonValue.CreateStringValue(item.game.Kind ?? ""),
                         ["core"] = JsonValue.CreateStringValue(item.game.System.Core.Replace("_libretro.dll", "").Replace(".dll", "")),
                         ["cover"] = JsonValue.CreateBooleanValue(item.game.CoverPath != null ||
                             localCovers.Find(system.Name, item.game.RomPath) != null)
@@ -758,7 +760,8 @@ namespace RetroHub.Xbox
                 "WebView2: " + browserVersion,
                 "USB: " + catalog.Unit,
                 "Sistemas: " + catalog.Systems.Count,
-                "Jogos: " + catalog.Games.Count,
+                "Jogos: " + catalog.Games.Count(game => game.OriginalKey == null),
+                "Mods: " + catalog.Games.Count(game => game.OriginalKey != null),
                 "Controle: " + (input.Connected ? "conectado " + input.Hardware : "não encontrado"),
                 "Comando do último jogo: " + (last < 0 ? "nenhuma" :
                     Uri.UnescapeDataString(LaunchLink.Create(catalog.Drive, catalog.Games[last]).OriginalString)),

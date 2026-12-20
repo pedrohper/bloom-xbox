@@ -44,7 +44,7 @@ function switchProfile(name) {
   abandonLaunch();
   profile = name;
   remember("active-profile", name);
-  const map = new Map(all.map(g=>[g.key,g]));
+  const map = new Map(everything().map(g=>[g.key,g]));
   const load = k => readKeys(k).map(key=>map.get(key)).filter(Boolean);
   recent = load("recent");
   favorites = load("favorites");
@@ -104,7 +104,7 @@ function lengthOf(ms) {
 const confirmedSessions = () => sessions.filter(s=>s?.attempt);
 const matches = n => n===0 ? "sem partidas" : n===1 ? "1 partida" : n + " partidas";
 const longDay = t => new Date(t).toLocaleDateString("pt-BR",{day:"numeric",month:"long"});
-const gameByKey = key => all.find(g=>g.key===key);
+const gameByKey = key => findGame(g=>g.key===key);
 // Days move one by one; weeks move vertically and never leave the month.
 function calendarMove(index,count,key) {
   const next = index + ({left:-1,right:1,up:-7,down:7}[key] || 0);
@@ -131,7 +131,8 @@ function quickSearch(scope) {
 }
 function filteredGames(filter) {
   const needle = fold(filter.query || "");
-  return (filter.scope || all).filter(g=>(!needle || g.search.includes(needle)) &&
+  // Originals come first; a typed search also reaches the mods.
+  return (filter.scope || (needle ? everything() : all)).filter(g=>(!needle || g.search.includes(needle)) &&
     (!filter.system || g.system===filter.system) && (!filter.genre || genreOf(g)===filter.genre)
     && (!filter.players || g.tags[0]>=filter.players));
 }
@@ -257,11 +258,12 @@ function renderPanel() {
     for(const game of data) add(game.key.split("|").slice(1).join("|"),()=>launchGame(game),game.core);
   } else if(kind==="card") {
     const g=data,personal=!partyContext(),rec=personal ? entryFor(g) : {};
-    title(displayTitle(g.name),[g.system,g.year,genreOf(g),g.tags[0]?g.tags[0]+"P":"",g.developer].filter(Boolean).join("  ·  "));
+    title(displayTitle(g.name),g.original?["Mod de "+displayTitle(g.original.name),g.kind].filter(Boolean).join("  ·  "):[g.system,g.year,genreOf(g),g.tags[0]?g.tags[0]+"P":"",g.developer].filter(Boolean).join("  ·  "));
     if(g.cover || g.square)hero(coverUrl(g,true));
     if(g.description)text(g.description);
     text([g.core,rec.confirmed?matches(rec.confirmed):"",rec.rating?rec.rating+" / 5":""].filter(Boolean).join("  ·  "));
     add(personal?"Jogar":"Abertura bloqueada",()=>launchGame(g),saveNotice());
+    if(g.mods)add("Mods deste jogo",()=>showPanel("mods",g),String(g.mods.length));
     if(personal) {
       add(favorites.includes(g)?"Remover dos favoritos":"Favoritar",()=>{toggleFavorite(g);draw();renderPanel();});
       cycle("Progresso",["Sem marca","Quero jogar","Jogando","Zerado"],rec.stage||"Sem marca",stage=>updateRecord(g,{stage}));
@@ -275,6 +277,13 @@ function renderPanel() {
       add("Ver saves",()=>{closePanel();slot=saveIndex;openSaves();},stamp(history[0].date));
       if(history.some(h=>h.thumb))add("Ver capturas",()=>showPanel("album",history.filter(h=>h.thumb)));
     }
+  } else if(kind==="mods") {
+    title("Mods de "+displayTitle(data.name),data.mods.length+(data.mods.length===1?" versão":" versões"));
+    const mod=data.mods[state.index];
+    if(cover(data))hero(cover(data));
+    if(mod)text(mod.description||mod.name);
+    for(const g of data.mods)add(g.name,()=>openCard(g),g.kind);
+    footer="↑ ↓  Escolher       A  Ver mod       B  Voltar";
   } else if(kind==="details") {
     const guide=galaxyControls(data);
     title(guide?"Controles e detalhes":"Detalhes",data.system);
@@ -312,7 +321,7 @@ function renderPanel() {
     const year=state.year??new Date().getFullYear(),stats=yearSummary(confirmed,year);
     title("Retrospectiva "+year,"LB / RB muda o ano");
     text(stats.total+" partidas confirmadas · "+stats.distinct+" jogos");text(stats.minutes+" fora do Bloom em sessões com retorno.");
-    const map=new Map(all.map(g=>[g.key,g]));
+    const map=new Map(everything().map(g=>[g.key,g]));
     const best=map.get(stats.ranking[0]?.[0]);
     if(best){if(best.cover || best.square)hero(cover(best));text("Mais jogado · "+displayTitle(best.name));}
     for(const s of confirmed.filter(s=>new Date(s.start).getFullYear()===year)) {
@@ -386,7 +395,8 @@ function renderPanel() {
     if(party.url)goto("Placar e votação","score");
   } else if(kind==="network") {
     title("Sistema e SSD",capacity||"Armazenamento local");
-    text(all.length.toLocaleString("pt-BR")+" jogos em "+systems.length+" plataformas");
+    text(all.length.toLocaleString("pt-BR")+" jogos em "+systems.length+" plataformas"+
+      (mods.length?" e "+mods.length.toLocaleString("pt-BR")+" mods":""));
     text(connectedParty?"Festa conectada":"Festa sem conexão confirmada");
     if(!partyContext()) {
       text(snapshot?"Índice de saves do SSD · "+snapshot:"Sem índice de saves");
@@ -398,7 +408,7 @@ function renderPanel() {
     add("Reler SSD",()=>{closePanel();rescan();});
     add("Diagnóstico do Xbox",()=>{closePanel();post("diagnostics");});
   } else if(kind==="doctor") {
-    const problems=all.filter(g=>entryFor(g).failure||entryFor(g).issue);
+    const problems=everything().filter(g=>entryFor(g).failure||entryFor(g).issue);
     title("Bloom Doctor",problems.length+" jogos com pendências");
     text("O Xbox informa se aceitou abrir o emulador. Para registrar tela preta ou controle invertido, abra a ficha do jogo e selecione Bloom Doctor.");
     text("Os relatos ficam neste perfil. Nenhuma configuração é alterada.");

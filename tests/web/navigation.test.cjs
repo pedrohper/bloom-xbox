@@ -171,3 +171,20 @@ test("older avatar packs still get rows, without the repeated Pac-Man", () => {
     assert.ok(!ids.includes(31));
   }
 });
+
+test("mods leave the library and stay reachable from the original, the category and a search", () => {
+  const run = code => vm.runInContext(code, context);
+  run(`systems = [{name:"NES", games:[
+    {id:0,key:"NES|NES\\\\Mario.zip",name:"Mario",base:""},
+    {id:1,key:"NES|Mods\\\\NES\\\\Dupla.nes",name:"Dupla",base:"NES|nes\\\\mario.zip",kind:"Coop e multiplayer"},
+    {id:2,key:"NES|Mods\\\\NES\\\\Fases.nes",name:"Fases",base:"NES|NES\\\\Mario.zip",kind:"Jogo novo"},
+    {id:3,key:"NES|Mods\\\\NES\\\\Perdido.nes",name:"Perdido",base:"NES|NES\\\\Ausente.zip",kind:"Jogo novo"}]}];
+    separateMods(); setupExtras("{}", "{}");`);
+  assert.deepEqual(plain(run("[all, systems[0].games, all[0].mods].map(list => list.map(g => g.name))")),
+    [["Mario"], ["Mario"], ["Dupla", "Fases"]]);
+  assert.deepEqual(plain(run("groups.at(-1).items.map(item => item.name)")), ["Coop e multiplayer", "Jogo novo"]);
+  assert.deepEqual(plain(run('[filteredGames({query:""}), filteredGames({query:"mario"}), filteredGames({query:"dupla"})].map(list => list.map(g => g.name))')),
+    [["Mario"], ["Mario", "Dupla", "Fases"], ["Dupla"]]);
+  assert.equal(run("gameByKey(mods[0].key).original.name"), "Mario");
+  assert.equal(run("mods[0].tags[0]"), 2);
+});

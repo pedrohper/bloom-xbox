@@ -809,3 +809,18 @@ test("the button test lights each press and only leaves with B twice", async t =
   await press("b","b");
   assert.equal(await page.locator('#plus[data-view="pad"]').isVisible(), true);
 });
+
+test("a mod opens from the original card and launches its own file", async t => {
+  const {page, press, launches} = await start(t, [{name:"NES", games:[
+    {id:0, key:"NES|a", name:"Mario", base:""},
+    {id:1, key:"NES|m", name:"Mario em dupla", base:"NES|a", kind:"Coop e multiplayer"}
+  ]}]);
+  await press("a","down");
+  await page.evaluate(() => openCard(all[0]));
+  await press("down","a");
+  assert.equal(await page.locator("#panel-title").textContent(), "Mods de Mario");
+  await press("a");
+  assert.match(await page.locator("#plus .plus-head").textContent(), /Mario em dupla.*Mod de Mario.*Coop/);
+  await press("a");
+  assert.deepEqual(await launches(), [1]);
+});

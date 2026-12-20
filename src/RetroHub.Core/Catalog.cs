@@ -38,6 +38,9 @@ namespace RetroHub.Core
         public string Description { get; internal set; }
         public string Developer { get; internal set; }
         public int Year { get; internal set; }
+        // Only mods have an original. It is the key of the untouched game.
+        public string OriginalKey { get; internal set; }
+        public string Kind { get; internal set; }
         public string Key => System.Folder + "|" + RomPath;
     }
 
@@ -77,7 +80,14 @@ namespace RetroHub.Core
             return systems;
         }
 
-        public static IReadOnlyList<Game> ReadGames(GameSystem system, string xml, out int ignored)
+        public static IReadOnlyList<Game> ReadGames(GameSystem system, string xml, out int ignored) =>
+            Read(system, xml, false, out ignored);
+
+        // mods.xml uses the gamelist format, plus the original game and the kind of change.
+        public static IReadOnlyList<Game> ReadMods(GameSystem system, string xml, out int ignored) =>
+            Read(system, xml, true, out ignored);
+
+        private static IReadOnlyList<Game> Read(GameSystem system, string xml, bool mods, out int ignored)
         {
             var games = new List<Game>();
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -86,7 +96,9 @@ namespace RetroHub.Core
             {
                 var rom = LibraryPaths.Rom(Field(entry, "path"));
                 var name = Field(entry, "name");
-                if (rom == null || name.Length == 0 || !paths.Add(rom))
+                var original = mods ? LibraryPaths.Rom(Field(entry, "original")) : null;
+                if (rom == null || name.Length == 0 || mods && (original == null ||
+                    string.Equals(original, rom, StringComparison.OrdinalIgnoreCase)) || !paths.Add(rom))
                 {
                     ignored++;
                     continue;
@@ -103,6 +115,8 @@ namespace RetroHub.Core
                 {
                     Year = date.Length >= 4 && int.TryParse(date.Substring(0, 4), out var year) && year >= 1950 && year <= 2100 ? year : 0,
                     Developer = developer.Length <= 100 ? developer : "",
+                    OriginalKey = original == null ? null : system.Folder + "|" + original,
+                    Kind = mods ? Field(entry, "kind") : "",
                     Description = description.Length > 340 ? description.Substring(0, 340) + "…" : description
                 });
             }

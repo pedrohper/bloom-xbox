@@ -267,7 +267,30 @@ document.addEventListener("visibilitychange", syncActivity);
 
 let page = 0, cursor = 0;
 const positions = [0, 0, 0];
-let all = [], recent = [], favorites = [], shelf = [];
+let all = [], mods = [], recent = [], favorites = [], shelf = [];
+// Mods stay out of the library. They are reached from the original game, the Mods category or a search.
+const everything = () => mods.length ? all.concat(mods) : all;
+const findGame = match => all.find(match) ?? mods.find(match);
+function separateMods() {
+  const originals = new Map();
+  mods = [];
+  for (const system of systems) {
+    const own = system.games;
+    for (const g of own) { g.system = system.name; if (!g.base) originals.set(g.key.toLowerCase(), g); }
+    system.games = own.filter(g => !g.base);
+    for (const g of own) {
+      const original = g.base && originals.get(g.base.toLowerCase());
+      if (!original) continue;
+      g.original = original;
+      (original.mods ??= []).push(g);
+      mods.push(g);
+    }
+  }
+  const together = g => g.kind === "Coop e multiplayer";
+  for (const g of originals.values()) g.mods?.sort((a, b) => together(b) - together(a));
+  all = systems.flatMap(s => s.games);
+}
+
 function readKeys(name) {
   try {
     const keys = JSON.parse(localStorage.getItem(scoped(name)));
@@ -280,7 +303,7 @@ function saveKeys(name, list) {
     const keys = list.map(game => game.key);
     if (name === "favorites" || name === "recent") {
       // Keep favorites that belong to a disconnected drive or an unavailable system.
-      const known = new Set(all.map(game => game.key));
+      const known = new Set(everything().map(game => game.key));
       keys.push(...readKeys(name).filter(key => !known.has(key)));
     }
     localStorage.setItem(scoped(name), JSON.stringify(name === "recent" ? keys.slice(0, 40) : keys));
@@ -289,11 +312,11 @@ function saveKeys(name, list) {
 }
 function resume(id) {
   saves.hidden = browse.hidden = true;
-  const last = all.find(g => g.id === id);
+  const last = findGame(g => g.id === id);
   if (last) {
     recent = [last, ...recent.filter(g => g !== last)].slice(0, 20);
     saveKeys("recent", recent);
-    selectGame(id);
+    selectGame((last.original ?? last).id);
   }
   changePage(0);
   cursor = 0;
@@ -417,13 +440,13 @@ document.addEventListener("error", event => {
   if (img.tagName !== "IMG") return;
   const match = /^\/square\/(\d+)\?v=(\d+)$/.exec(img.getAttribute("src") || "");
   if (!match || Number(match[2]) !== catalogVersion) return;
-  for (const game of all) if (game.square === Number(match[1])) {
-    game.square = null;
-    if (game.cover) {
-      event.stopImmediatePropagation();
-      img.src = coverUrl(game);
-    }
-    break;
+  const id = Number(match[1]), game = all.find(g => g.square === id);
+  if (!game) return;
+  game.square = null;
+  for (const mod of game.mods ?? []) mod.square = null;
+  if (game.cover) {
+    event.stopImmediatePropagation();
+    img.src = coverUrl(game);
   }
 }, true);
 
@@ -439,7 +462,7 @@ function setupExtras(raw, artRaw) {
   party = {url, qr, audit};
   const { tags, series, logos } = extras ?? {};
   const byPath = new Map();
-  for (const g of all) {
+  for (const g of everything()) {
     const folder = g.key.split("|")[0];
     const name = folder + "|" + g.key.split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
     if (!byPath.has(name)) byPath.set(name, []);
@@ -448,6 +471,12 @@ function setupExtras(raw, artRaw) {
     g.search = fold(g.name);
     g.controls = extras?.tips?.[name];
     g.tags = Array.isArray(tags?.[name]) ? tags[name] : [];
+  }
+  for (const g of mods) {
+    g.square = g.original.square;
+    g.search = fold(g.name + " " + g.original.name);
+    g.controls ??= g.original.controls;
+    g.tags = [g.kind === "Coop e multiplayer" ? 2 : g.original.tags[0], g.original.tags[1]];
   }
   const systemsList = systems.map((s,index) => {
     const folder = s.games[0]?.key.split("|")[0];
@@ -465,6 +494,7 @@ function setupExtras(raw, artRaw) {
     { name:"Multiplayer", games:all.filter(g => g.tags[0] >= 2) },
     { name:"Nave e corrida", games:all.filter(g => ["Nave","Corrida"].includes(g.tags[1])) }
   ];
+  if (mods.length) groups.push({ name:"Mods", items:modGroups(mods) });
   snapshot = Number.isFinite(Date.parse(extras?.asOf)) ? stamp(extras.asOf) : "";
   const byGame = new Map();
   for (const entry of Array.isArray(extras?.saves) ? extras.saves : []) {
@@ -484,6 +514,16 @@ function setupExtras(raw, artRaw) {
   }
   saved = [...byGame.values()];
   slot = 0;
+}
+function modGroups(list) {
+  const kinds = new Map();
+  for (const g of list) {
+    const kind = g.kind || "Outros";
+    if (!kinds.has(kind)) kinds.set(kind, []);
+    kinds.get(kind).push(g);
+  }
+  return [...kinds].map(([name, games]) => ({ name, games }))
+    .sort((a, b) => (b.name === "Coop e multiplayer") - (a.name === "Coop e multiplayer") || b.games.length - a.games.length);
 }
 function gridMove(index, length, width, key) {
   const column = index % width;
@@ -881,11 +921,11 @@ bridge.addEventListener("message", ({ data }) => {
       for (const system of systems) system.name = Object.prototype.hasOwnProperty.call(names, system.name) ? names[system.name] : system.name;
       systemIndex = gameIndex = 0;
       area = systems[0]?.games.length ? "games" : "systems";
-      all = systems.flatMap(s => s.games.map(g => Object.assign(g, { system: s.name })));
+      separateMods();
       setupExtras(data.extras, data.artIndex);
       capacity = data.capacity || "";
       resetPartyScreen();
-      const lookup = new Map(all.map(g => [g.key, g]));
+      const lookup = new Map(everything().map(g => [g.key, g]));
       recent = readKeys("recent").map(k => lookup.get(k)).filter(Boolean);
       favorites = readKeys("favorites").map(k => lookup.get(k)).filter(Boolean);
       refreshProfile();

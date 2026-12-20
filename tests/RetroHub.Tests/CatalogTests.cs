@@ -38,6 +38,27 @@ namespace RetroHub.Tests
         }
 
         [Fact]
+        public void ModsPointToTheirOriginalAndUnsafeOnesAreIgnored()
+        {
+            var system = Catalog.ReadSystems(Systems)[0];
+            var mods = Catalog.ReadMods(system, """
+                <gameList>
+                  <game><path>../Mods/Ilha/B.iso</path><name>B</name><original>../Ilha/A.iso</original><kind>Coop e multiplayer</kind></game>
+                  <game><path>../Mods/Ilha/A.iso</path><name>A</name><original>../Ilha/A.iso</original></game>
+                  <game><path>../Mods/Ilha/C.iso</path><name>Sem original</name></game>
+                  <game><path>../Mods/Ilha/D.iso</path><name>Fora</name><original>../../fora.iso</original></game>
+                  <game><path>../Ilha/A.iso</path><name>Igual ao original</name><original>../Ilha/A.iso</original></game>
+                </gameList>
+                """, out int ignored);
+            Assert.Equal(new[] { "B", "A" }, mods.Select(mod => mod.Name));
+            Assert.Equal(3, ignored);
+            Assert.Equal(@"Ilha|Ilha\A.iso", mods[0].OriginalKey);
+            Assert.Equal(@"Ilha|Mods\Ilha\B.iso", mods[0].Key);
+            Assert.Equal("Coop e multiplayer", mods[0].Kind);
+            Assert.Null(Catalog.ReadGames(system, Games, out _)[0].OriginalKey);
+        }
+
+        [Fact]
         public void ReadsTheFullLibraryOnceAndKeepsSafePaths()
         {
             Catalog.ReadMarker("""

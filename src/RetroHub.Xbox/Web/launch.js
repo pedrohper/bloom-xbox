@@ -84,7 +84,7 @@ function promptOnReturn(request) {
   if (!request.acceptedAt || !request.returnedAt) return;
   pendingLaunch = null;
   recordDispatch(request,"returned");
-  const game = all.find(g=>g.key===request.key);
+  const game = gameByKey(request.key);
   if (!game || profile !== request.profile || selectedProfile()) return;
   notify("");
   showPanel("outcome",{game,request});
@@ -96,10 +96,10 @@ function recoverLaunch(attempt) {
   const request = readValue("pending-launch",null);
   if (!attempt || request?.attempt !== attempt || !request.acceptedAt ||
       request.profile !== profile || selectedProfile()) return false;
-  const game = all.find(g=>g.key===request.key);
+  const game = gameByKey(request.key);
   if (!game) return false;
   playerChosen = true;
-  selectGame(game.id);
+  selectGame((game.original ?? game).id);
   changePage(1);
   draw();
   if (request.doctor) showPanel("report",game,1);
