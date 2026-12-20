@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using RetroHub.Core;
 using System.Linq;
 using Windows.Gaming.Input;
 using Windows.UI.Xaml;
@@ -19,10 +21,7 @@ namespace RetroHub.Xbox
         private readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private Gamepad controller;
-        private bool waitForRelease = true;
-        private GamepadButtons previous;
-        private string direction;
-        private long repeatAt;
+        private readonly Dictionary<Gamepad, ControllerState> states = new Dictionary<Gamepad, ControllerState>();
 
         public GamepadInput() => timer.Tick += Poll;
 
@@ -42,65 +41,41 @@ namespace RetroHub.Xbox
 
         public void Reset()
         {
-            waitForRelease = true;
-            previous = GamepadButtons.None;
-            direction = null;
+            states.Clear();
+            controller = null;
         }
 
         private void Poll(object sender, object args)
         {
             var pads = Gamepad.Gamepads;
-            if (controller == null || !pads.Contains(controller))
-            {
-                controller = pads.FirstOrDefault();
-                Reset();
-            }
-            if (controller == null)
-                return;
+            foreach (var removed in states.Keys.Where(pad => !pads.Contains(pad)).ToList())
+                states.Remove(removed);
 
-            var reading = controller.GetCurrentReading();
-            // Only hand over a neutral controller, so a held button cannot fire twice.
-            if (!waitForRelease && reading.Buttons == GamepadButtons.None && ReadDirection(reading) == null)
+            // Sample every pad, including held buttons on an inactive one.
+            // Send at most one action per frame. A new press outranks drift.
+            string key = null;
+            var now = clock.ElapsedMilliseconds;
+            foreach (var pad in pads)
             {
-                foreach (var pad in pads)
+                if (!states.TryGetValue(pad, out var state))
+                    states[pad] = state = new ControllerState();
+                var reading = pad.GetCurrentReading();
+                string button = null;
+                foreach (var action in Actions)
                 {
-                    if (pad == controller) continue;
-                    var other = pad.GetCurrentReading();
-                    if (other.Buttons == GamepadButtons.None && ReadDirection(other) == null) continue;
-                    controller = pad;
-                    reading = other;
-                    previous = GamepadButtons.None;
-                    direction = null;
+                    if ((reading.Buttons & action.button) == 0) continue;
+                    button = action.name;
                     break;
                 }
+                var input = state.Read(button, ReadDirection(reading, state), now, pad == controller);
+                if (input == null || (key != null && button == null)) continue;
+                key = input;
+                controller = pad;
             }
-            var nextDirection = ReadDirection(reading);
-            if (waitForRelease)
-            {
-                waitForRelease = nextDirection != null || Actions.Any(action => reading.Buttons.HasFlag(action.button));
-                return;
-            }
-
-            var pressed = reading.Buttons & ~previous;
-            previous = reading.Buttons;
-            foreach (var action in Actions)
-            {
-                if ((pressed & action.button) != 0)
-                    Pressed?.Invoke(action.name);
-            }
-
-            var now = clock.ElapsedMilliseconds;
-            if (nextDirection == null || (nextDirection == direction && now < repeatAt))
-            {
-                direction = nextDirection;
-                return;
-            }
-            repeatAt = now + (nextDirection == direction ? 115 : 330);
-            direction = nextDirection;
-            Pressed?.Invoke(direction);
+            if (key != null) Pressed?.Invoke(key);
         }
 
-        private string ReadDirection(GamepadReading reading)
+        private static string ReadDirection(GamepadReading reading, ControllerState state)
         {
             if (reading.LeftTrigger > 0.65) return "lt";
             if (reading.RightTrigger > 0.65) return "rt";
@@ -110,12 +85,7 @@ namespace RetroHub.Xbox
             if ((buttons & GamepadButtons.DPadLeft) != 0) return "left";
             if ((buttons & GamepadButtons.DPadRight) != 0) return "right";
 
-            var x = reading.LeftThumbstickX;
-            var y = reading.LeftThumbstickY;
-            var limit = direction == null ? 0.56 : 0.40;
-            if (Math.Max(Math.Abs(x), Math.Abs(y)) < limit)
-                return null;
-            return Math.Abs(x) > Math.Abs(y) ? (x < 0 ? "left" : "right") : (y < 0 ? "down" : "up");
+            return state.Stick(reading.LeftThumbstickX, reading.LeftThumbstickY);
         }
     }
 }
