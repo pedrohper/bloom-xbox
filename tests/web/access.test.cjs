@@ -805,6 +805,7 @@ test("the button test lights each press and only leaves with B twice", async t =
     await press(key);
     assert.deepEqual(await lit(), [name]);
   }
+  assert.equal(await page.getByText("Nada por aqui").count(), 0);
   await press("b","b");
   assert.equal(await page.locator('#plus[data-view="pad"]').isVisible(), true);
 });

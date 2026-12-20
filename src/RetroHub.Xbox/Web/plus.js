@@ -457,7 +457,7 @@ function renderPanel() {
   state.index=Math.max(0,Math.min(actions.length-1,state.index));
   if(actions[state.index]?.game)footer="View  Ficha       A  Jogar       B  Voltar";
   const start=Math.floor(state.index/size)*size;
-  if (!actions.length)list.append(hint(label("p",""),"Nada por aqui ainda. Pressione B para voltar."));
+  if (!actions.length && kind!=="padtest")list.append(hint(label("p",""),"Nada por aqui ainda. Pressione B para voltar."));
   for(const [i,a] of actions.slice(start,start+size).entries()){
     const item=label("div","");item.className="plus-item";
     item.setAttribute("role","button");
