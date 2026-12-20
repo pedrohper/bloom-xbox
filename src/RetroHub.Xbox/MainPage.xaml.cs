@@ -45,7 +45,7 @@ namespace RetroHub.Xbox
         private readonly Dictionary<string, StorageFile> soundPack = new Dictionary<string, StorageFile>();
 
         private readonly HashSet<string> missingCues = new HashSet<string>();
-        private StorageFile usbTrack;
+        private readonly Dictionary<string, StorageFile> usbTracks = new Dictionary<string, StorageFile>();
         private MediaPlayer music;
         private string musicTrack = "";
         private bool effectsEnabled;
@@ -70,7 +70,7 @@ namespace RetroHub.Xbox
             StopAudio();
             soundPack.Clear();
             missingCues.Clear();
-            usbTrack = null;
+            usbTracks.Clear();
         }
 
         private void MusicUnavailable(MediaPlayer failed)
@@ -92,6 +92,7 @@ namespace RetroHub.Xbox
             music = null;
             musicTrack = track;
             if (track != "dia" && track != "noite" && track != "ssd") return;
+            usbTracks.TryGetValue(track, out var usbTrack);
             if (track == "ssd" && usbTrack == null)
             {
                 MusicUnavailable(null);
@@ -106,7 +107,7 @@ namespace RetroHub.Xbox
                 {
                     _ = dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => MusicUnavailable(failed));
                 };
-                music.Source = track == "ssd" ? MediaSource.CreateFromStorageFile(usbTrack) :
+                music.Source = usbTrack != null ? MediaSource.CreateFromStorageFile(usbTrack) :
                     MediaSource.CreateFromUri(new Uri("ms-appx:///Web/audio/" + track + ".mp3"));
                 music.Play();
             }
@@ -116,8 +117,16 @@ namespace RetroHub.Xbox
         private async Task LoadSoundPackAsync()
         {
             if (catalog.Avatars == null) return;
-            try { usbTrack = await catalog.Avatars.TryGetItemAsync("music.wav") as StorageFile; }
-            catch (Exception) { /* The packaged tracks remain available. */ }
+            // The public package has no recordings, so the SSD may carry the day and night tracks.
+            foreach (var track in new[] { "ssd", "dia", "noite" })
+            {
+                try
+                {
+                    var name = track == "ssd" ? "music.wav" : track + ".wav";
+                    if (await catalog.Avatars.TryGetItemAsync(name) is StorageFile file) usbTracks[track] = file;
+                }
+                catch (Exception) { /* The packaged tracks remain available. */ }
+            }
             foreach (var name in new[] { "album", "settings", "controls", "user" })
             {
                 try
@@ -328,18 +337,34 @@ namespace RetroHub.Xbox
         }
 
         private CoverIndex localCovers;
+        private StorageFolder coverFolder;
 
-        private static async Task<CoverIndex> LoadLocalCoversAsync()
+        // Covers may come inside a private package or from BloomAvatars/Capas on the SSD.
+        private async Task LoadLocalCoversAsync()
         {
+            localCovers = CoverIndex.Read("");
+            coverFolder = null;
             try
             {
                 var web = await Package.Current.InstalledLocation.GetFolderAsync("Web");
-                var file = await web.TryGetItemAsync("covers.tsv") as StorageFile;
-                if (file != null && (await file.GetBasicPropertiesAsync()).Size <= 2097152)
-                    return CoverIndex.Read(await FileIO.ReadTextAsync(file));
+                if (await web.TryGetItemAsync("covers") is StorageFolder packaged &&
+                    await UseCoversAsync(packaged, await web.TryGetItemAsync("covers.tsv") as StorageFile)) return;
             }
             catch (Exception) { /* An optional pack must never prevent loading games. */ }
-            return CoverIndex.Read("");
+            try
+            {
+                if (catalog.Avatars != null && await catalog.Avatars.TryGetItemAsync("Capas") is StorageFolder usb)
+                    await UseCoversAsync(usb, await usb.TryGetItemAsync("covers.cfg") as StorageFile);
+            }
+            catch (Exception) { /* The SSD may be removed while reading. */ }
+        }
+
+        private async Task<bool> UseCoversAsync(StorageFolder folder, StorageFile index)
+        {
+            if (index == null || (await index.GetBasicPropertiesAsync()).Size > 2097152) return false;
+            localCovers = CoverIndex.Read(await FileIO.ReadTextAsync(index));
+            coverFolder = folder;
+            return true;
         }
 
         private async Task LoadCatalogAsync()
@@ -356,7 +381,7 @@ namespace RetroHub.Xbox
                 lastError = UsbCatalog.Describe("Falha ao acessar unidades USB", error);
             }
 
-            if (localCovers == null) localCovers = await LoadLocalCoversAsync();
+            await LoadLocalCoversAsync();
             var systems = new JsonArray();
             var grouped = catalog.Games.Select((game, id) => new { game, id }).ToLookup(item => item.game.System);
             foreach (var system in catalog.Systems)
@@ -467,8 +492,7 @@ namespace RetroHub.Xbox
                     }
                     if (fallback != null)
                     {
-                        var file = await StorageFile.GetFileFromApplicationUriAsync(
-                            new Uri("ms-appx:///Web/covers/" + fallback + ".webp"));
+                        var file = await coverFolder.GetFileAsync(fallback + ".webp");
                         args.Response = sender.Environment.CreateWebResourceResponse(await file.OpenReadAsync(),
                             200, "OK", "Content-Type: image/webp" + headers);
                         return;
