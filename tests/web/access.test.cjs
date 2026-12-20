@@ -152,3 +152,68 @@ test("removing the last favorite returns focus to the category and A has no targ
   await press("a","view");
   assert.deepEqual(await launches(),[]);
 });
+
+const cartridge = [{name:"SNES",games:[
+  {id:0,key:"s|rom/Teste.zip",name:"Teste (USA)"}
+]}];
+const extraData = {
+  party:{url:"http://example.invalid"},
+  tags:{"s|Teste":[2]},
+  saves:[{name:"s|Teste",date:"2026-01-02"}],
+  asOf:"2026-01-02"
+};
+const doctorKeys = ["down","down","down","down","down","a"];
+
+async function withExtras(t, catalog=cartridge) {
+  const app = await start(t, catalog);
+  await app.send({type:"catalog",systems:catalog,extras:JSON.stringify(extraData),message:""});
+  return app;
+}
+
+test("Festa blocks launch from search, card, Doctor, library and Saves even after leaving the party panel", async t => {
+  const {page,press,launches} = await withExtras(t);
+  await press("right","right","right","a","b","y","y","a");
+  assert.deepEqual(await launches(),[]);
+  assert.match(await page.locator("#status").innerText(), /Festa.*save/i);
+  await press("view","a",...doctorKeys,"down","a");
+  assert.deepEqual(await launches(),[]);
+  await press("menu","a","a","a");
+  assert.deepEqual(await launches(),[]);
+  await press("rb","down","left","left","left","a","a");
+  assert.equal(await page.locator("#saves").isVisible(),true);
+  assert.deepEqual(await launches(),[]);
+  assert.equal(await page.evaluate(()=>localStorage.getItem("Festa:records")),null);
+});
+
+test("a party pick from the phone cannot dispatch through a personal profile or its save shortcut", async t => {
+  const {page,send,press,launches} = await withExtras(t);
+  await press("a","down","right","right","a","down","down","down","a");
+  await send({type:"partyState",state:{ranking:[],poll:{choices:[]},tally:[],selection:{title:"Teste",system:"SNES"}}});
+  await press("a","a");
+  assert.equal(await page.locator('#plus[data-view="card"]').isVisible(),true);
+  assert.deepEqual(await launches(),[]);
+  await press("down","down","down","down","down","down","a","a");
+  assert.deepEqual(await launches(),[]);
+  assert.match(await page.locator("#status").innerText(), /Festa.*save/i);
+});
+
+test("personal launch warns about shared saves and preserves direct play", async t => {
+  const {page,press,launches} = await withExtras(t);
+  await press("a","down","left","left","left","a");
+  assert.match(await page.locator("#saves").innerText(),/saves compartilhados/i);
+  await press("a");
+  assert.deepEqual(await launches(),[0]);
+  assert.match(await page.locator("#status").innerText(),/saves compartilhados/i);
+});
+
+test("ambiguous save names require selecting a file before dispatch", async t => {
+  const {page,press,launches} = await withExtras(t,[{name:"SNES",games:[
+    ...cartridge[0].games,{id:1,key:"s|rom/Teste.sfc",name:"Teste (USA)"}
+  ]}]);
+  await press("a","down","left","left","left","a","a");
+  assert.deepEqual(await launches(),[]);
+  assert.match(await page.locator("#plus").innerText(),/Teste\.zip/);
+  assert.match(await page.locator("#plus").innerText(),/Teste\.sfc/);
+  await press("down","a");
+  assert.deepEqual(await launches(),[1]);
+});

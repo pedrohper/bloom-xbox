@@ -451,7 +451,8 @@ function setupExtras(raw, artRaw) {
   for (const g of all) {
     const folder = g.key.split("|")[0];
     const name = folder + "|" + g.key.split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
-    byPath.set(name, g);
+    if (!byPath.has(name)) byPath.set(name, []);
+    byPath.get(name).push(g);
     assignSquare(g, art?.covers);
     g.search = fold(g.name);
     g.controls = extras?.tips?.[name];
@@ -476,10 +477,16 @@ function setupExtras(raw, artRaw) {
   snapshot = Number.isFinite(Date.parse(extras?.asOf)) ? stamp(extras.asOf) : "";
   const byGame = new Map();
   for (const entry of Array.isArray(extras?.saves) ? extras.saves : []) {
-    const game = byPath.get(entry?.name);
-    if (!game || !Number.isFinite(Date.parse(entry.date))) continue;
-    if (!byGame.has(game)) byGame.set(game, { game, history:[] });
-    const history = byGame.get(game).history;
+    const editions = byPath.get(entry?.name);
+    if (!editions || !Number.isFinite(Date.parse(entry.date))) continue;
+    if (!byGame.has(entry.name)) {
+      // An extensionless save cannot identify one of several files.
+      const game = editions.length === 1 ? editions[0] : {
+        key:entry.name, name:entry.name.split("|").pop(), system:editions[0].system
+      };
+      byGame.set(entry.name, { game, editions, history:[] });
+    }
+    const history = byGame.get(entry.name).history;
     if (!history.some(v => v.date === entry.date || (v.thumb && v.thumb === entry.thumb))) {
       history.push({ date:entry.date, device:entry.device, thumb:typeof entry.thumb === "string" && entry.thumb.startsWith("data:image/png;base64,") ? entry.thumb : null });
     }
@@ -606,7 +613,7 @@ function enterGames(group,index) {
 function openSaves() {
   saves.hidden = false;
   const count = document.querySelector("#saved-count");
-  count.textContent = snapshot ? saved.length + (saved.length === 1 ? " jogo" : " jogos") + "  ·  Atualizado em " + snapshot : "Índice indisponível";
+  count.textContent = snapshot ? saved.length + (saved.length === 1 ? " jogo" : " jogos") + "  ·  Índice de " + snapshot : "Índice indisponível";
   const rail = document.querySelector("#cartridges");
   const info = document.querySelector("#save-info");
   rail.replaceChildren();
@@ -625,7 +632,7 @@ function openSaves() {
     tile.append(cart);
     rail.append(tile);
   }
-  const {game,history} = saved[slot];
+  const {game,editions,history} = saved[slot];
   const [latest,...older] = history;
   if (latest.thumb) info.append(artwork(latest.thumb));
   else if (game.cover || game.square) {
@@ -635,9 +642,9 @@ function openSaves() {
     info.append(cover);
   }
   const summary = document.createElement("div");
-  summary.append(label("strong",displayTitle(game.name)),label("small",game.system),
+  summary.append(label("strong",game.name),label("small",game.system+" · "+saveNotice()),
     label("small",(latest.device === "xbox" ? "Xbox" : latest.device === "switch" ? "Switch" : "Servidor") + " · " + stamp(latest.date)),
-    label("b","A   Abrir jogo"));
+    label("b",editions.length>1?"A   Escolher edição":"A   Abrir jogo"));
   info.append(summary);
   const previous = document.createElement("aside");
   previous.append(label("small","Capturas anteriores"));
@@ -653,7 +660,11 @@ function openSaves() {
 function savesInput(key) {
   if (key === "b") { saves.hidden = true; return sound("back"); }
   if (!saved.length) return;
-  if (key === "a") { sound("open"); return post("launch",{id:saved[slot].game.id}); }
+  if (key === "a") {
+    const {game,editions} = saved[slot];
+    if (editions.length>1) return showPanel("editions",editions);
+    return launchGame(game);
+  }
   if (key === "left" || key === "right") {
     slot = (slot + (key === "left" ? saved.length - 1 : 1)) % saved.length;
     sound("move");
@@ -715,7 +726,7 @@ function handleInput(key) {
   if (key === "a" && !all.length) return rescan();
   if (page !== 1 && !shelf.length && key === "a") return openBrowse();
   const before = [page, cursor, area, gameIndex, systemIndex].join("/");
-  if (key === "a" && (page === 1 ? games().length : shelf.length)) sound("open");
+  if (key === "a" && page === 1 && area === "systems") sound("open");
   if (key === "b" && page !== 0) sound("back");
   if (key === "x" && (page === 1 ? area === "games" && games().length : shelf.length)) sound("star");
   if (key === "y" && all.length) return quickSearch(page === 1 ? games() : null);
@@ -729,7 +740,7 @@ function handleInput(key) {
   else if (key === "left" && shelf.length) cursor = shelf.length >= 6 ? (cursor + shelf.length - 1) % shelf.length : Math.max(0, cursor - 1);
   else if (key === "right" && shelf.length) cursor = shelf.length >= 6 ? (cursor + 1) % shelf.length : Math.min(shelf.length - 1, cursor + 1);
   else if (key === "x") toggleFavorite(shelf[cursor]);
-  else if (key === "a" && shelf[cursor]) post("launch", { id: shelf[cursor].id });
+  else if (key === "a" && shelf[cursor]) launchGame(shelf[cursor]);
   if (before !== [page, cursor, area, gameIndex, systemIndex].join("/") && key !== "a" && key !== "b") {
     sound(key === "lb" || key === "rb" ? "tab" : "move");
   }
@@ -748,7 +759,7 @@ function libraryInput(key) {
   if (key === "b") area = "systems";
   else if (key === "a" && area === "games") {
     const game = games()[gameIndex];
-    if (game) post("launch", { id: game.id });
+    if (game) launchGame(game);
   } else move(key);
 }
 
@@ -756,8 +767,17 @@ function gameLabel(game) {
   return game.name + " · " + game.system;
 }
 
+function partyContext() {
+  return selectedProfile() || trail.some(item => item.kind === "party" || item.kind === "score");
+}
+function saveNotice() {
+  return partyContext() ? "Festa bloqueada para proteger os saves pessoais" : "Saves compartilhados neste Xbox";
+}
 function launchGame(game) {
+  if (!playerChosen || !ready) return;
+  if (partyContext()) return notify(saveNotice());
   sound("open");
+  notify(saveNotice());
   post("launch", {id:game.id});
 }
 

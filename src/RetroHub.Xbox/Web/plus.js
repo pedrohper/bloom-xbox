@@ -59,7 +59,7 @@ function switchProfile(name) {
   draw();
   if (!all.length) notify("Conecte o SSD e pressione A para reler.",true);
   else if (selectedProfile()) showPanel("party");
-  else notify("Perfil de " + profile);
+  else notify(profile + " · " + saveNotice());
 }
 function startSession(id) {
   const game = all.find(g=>g.id===id);
@@ -214,20 +214,24 @@ function renderPanel() {
     actions.length=first;
     for(const g of data.slice(first,first+size))gameRow(g);
     actions.length=data.length;
+  } else if(kind==="editions") {
+    title("Escolha a edição","Saves compartilhados");
+    text("O índice não identifica a edição. Abrir o jogo não carrega um estado.");
+    for(const game of data) add(game.key.split("|").slice(1).join("|"),()=>launchGame(game),game.core);
   } else if(kind==="card") {
     const g=data,rec=entryFor(g),capture=saved.find(s=>s.game===g)?.history[0]?.thumb;
     title(displayTitle(g.name),[g.system,g.year,genreOf(g),g.tags[0]?g.tags[0]+"P":"",g.developer].filter(Boolean).join("  ·  "));
     if(g.cover || g.square)hero(coverUrl(g,true));
     if(g.description)text(g.description);
     text([g.core,rec.launches?rec.launches+" aberturas":"",rec.rating?rec.rating+" / 5":""].filter(Boolean).join("  ·  "));
-    add("Jogar",()=>post("launch",{id:g.id}));
+    add("Jogar",()=>launchGame(g),saveNotice());
     add(favorites.includes(g)?"Remover dos favoritos":"Favoritar",()=>{toggleFavorite(g);draw();renderPanel();});
     cycle("Progresso",["Sem marca","Quero jogar","Jogando","Zerado"],rec.stage||"Sem marca",stage=>updateRecord(g,{stage}));
     cycle("Avaliação",[0,1,2,3,4,5],rec.rating||0,rating=>updateRecord(g,{rating}));
     add("Controles e detalhes",()=>showPanel("details",g));
     add("Bloom Doctor",()=>showPanel("report",g),rec.issue|| (rec.failure?"Falha ao abrir":"Compatibilidade"));
     const saveIndex=saved.findIndex(s=>s.game===g);
-    if(saveIndex>=0)add("Ver saves",()=>{closePanel();slot=saveIndex;openSaves();},stamp(saved[saveIndex].history[0].date));
+    if(saveIndex>=0)add("Ver saves",()=>{if(partyContext())return notify(saveNotice());closePanel();slot=saveIndex;openSaves();},stamp(saved[saveIndex].history[0].date));
     if(capture)add("Ver capturas",()=>showPanel("album",saved.find(s=>s.game===g).history.filter(h=>h.thumb)));
   } else if(kind==="details") {
     const guide=galaxyControls(data);
@@ -283,7 +287,7 @@ function renderPanel() {
     if(data.length)hero(data[state.index].thumb);
     data.forEach((h,i)=>add(h.name||stamp(h.date),()=>{state.index=i;renderPanel();},h.name?stamp(h.date):"",h.thumb));
   } else if(kind==="party") {
-    title("Festa","Multiplayer local");
+    title("Festa","Abertura de jogos bloqueada para proteger os saves pessoais");
     const pool=all.filter(g=>g.tags[0]>=2);
     if(party.qr){hero(party.qr);text("Entre pelo celular no Wi-Fi da casa.");text(party.url);}
     else text("Conecte o SSD com o índice da festa para usar o celular.");
@@ -324,7 +328,7 @@ function renderPanel() {
     cycle("Meu teste",["Sem teste","Funciona","Controle","Tela preta","Lentidão","Fecha sozinho"],r.issue||r.tested||"Sem teste",v=>{
       updateRecord(g,{tested:v,issue:["Sem teste","Funciona"].includes(v)?null:v});
     });
-    add("Testar de novo",()=>post("launch",{id:g.id}));
+    add("Testar de novo",()=>launchGame(g),saveNotice());
     add("Controles e detalhes",()=>showPanel("details",g));
     add("Voltar",popPanel);
   } else if(kind==="audit") {
