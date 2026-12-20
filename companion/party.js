@@ -32,7 +32,7 @@ function tick(){
  if(!left)for(const button of el("options").children)button.disabled=true;
 }
 function markVote(){
- const vote=current.room&&"myVote" in current.room
+ const vote=current.room
   ? current.poll.id+":"+current.room.myVote
   : localStorage.getItem("vote");
  Array.from(el("options").children).forEach((btn,i)=>{
@@ -43,6 +43,7 @@ function draw(s){
  const {poll,tally,room,...details}=s;
  const samePoll=current?.poll.id===poll.id&&current.poll.choices.length===poll.choices.length;
  current=s;
+ pairedDevices.allow(room);
  const organizer=room?!!room.host&&!room.closed:!!host;
  document.querySelectorAll(".host").forEach(n=>n.hidden=!organizer);
  el("openLibrary").hidden=!!room&&!organizer;
@@ -244,6 +245,7 @@ el("discard").onclick=()=>saveDraft(null);
 
 let lastSeen="",pairing=false,polling=false;
 function revokeSession(){
+ pairedDevices.allow(null);
  clearArchive();
  el("past").hidden=true;
  el("archives").replaceChildren();
@@ -297,7 +299,7 @@ async function act(action,value,id,requestId=nonce()){
   }
   const {remaining=null,...s}=data;
   if(action==="vote"&&v===voteVersion&&current.poll.id===id){
-   localStorage.setItem("vote",id+":"+value);
+   if(!current.room)localStorage.setItem("vote",id+":"+value);
    if(v!==version)markVote();
   }
   if(action==="select"&&v===tvVersion){
@@ -438,4 +440,168 @@ function mode(queue){
 }
 el("direct").onclick=()=>mode(false);
 el("enqueue").onclick=()=>mode(true);
-act();setInterval(()=>{if(!document.hidden)act();},3000);setInterval(tick,500);
+// O código não faz parte da sala, da URL da Festa ou do armazenamento da aba.
+const pairedDevices=(()=>{
+ const panel=el("devicesPanel"),profile=el("mobileProfile"),create=el("createCode"),cancel=el("cancelCode");
+ const list=el("deviceList"),message=el("deviceMessage"),reload=el("reloadDevices");
+ let version=0,reading=false,writing=false,active=false,expiry=0,previousList="",previousProfiles="";
+ function allowed(room){
+  return !!host&&room?.host===true&&room.mobile===true;
+ }
+ function visible(){
+  return !document.hidden&&!panel.hidden&&panel.open&&allowed(current?.room);
+ }
+ function syncButtons(){
+  create.disabled=writing||active||!profile.value;
+  profile.disabled=writing||active||!profile.children.length;
+  cancel.hidden=!active;
+  cancel.disabled=reload.disabled=writing;
+ }
+ function clearCode(){
+  expiry=0;
+  el("codeBox").hidden=true;
+  for(const id of ["pairTime","pairCode","pairOwner"])el(id).textContent="";
+  el("pairQR").hidden=true;
+  el("pairQR").removeAttribute("src");
+  el("pairLink").removeAttribute("href");
+ }
+ function reset(){
+  version++;
+  active=reading=writing=false;
+  clearCode();
+  list.replaceChildren();
+  profile.replaceChildren();
+  profile.value=previousList=previousProfiles=message.textContent="";
+  syncButtons();
+ }
+ function allow(room){
+  panel.hidden=!allowed(room);
+  if(panel.hidden){panel.open=false;reset();}
+ }
+ function retireCode(text){
+  const restore=[el("pairCode"),el("pairLink"),cancel].includes(document.activeElement);
+  clearCode();
+  active=false;
+  message.textContent=text;
+  syncButtons();
+  if(restore&&visible())create.focus();
+ }
+ function countdown(){
+  if(!expiry)return;
+  const seconds=Math.ceil((expiry-Date.now())/1000);
+  if(seconds<=0){
+   retireCode("O código expirou. Gere outro para continuar.");
+   return;
+  }
+  el("pairTime").textContent="Expira em "+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
+ }
+ function showCode({code,expiresAt,qr},name){
+  if(typeof code!=="string"||!/^\d{6}$/.test(code)||!Number.isFinite(expiresAt))throw Error();
+  clearCode();
+  active=true;expiry=expiresAt;
+  el("pairOwner").textContent="Código de "+name;
+  el("pairCode").textContent=code;
+  el("pairLink").href=location.origin+"/mobile/#pair="+code;
+  if(typeof qr==="string"&&qr.startsWith("data:image/svg+xml;base64,")){
+   el("pairQR").src=qr;
+   el("pairQR").hidden=false;
+  }
+  el("codeBox").hidden=false;
+  countdown();
+  if(expiry){
+   message.textContent=el("pairQR").hidden?"Código pronto. Digite os seis números no celular.":"Código pronto. Leia o QR ou digite os seis números no celular.";
+   el("pairCode").focus();
+  }
+ }
+ function showDevices(data){
+  const profiles=JSON.stringify(data.profiles),devices=JSON.stringify(data.devices);
+  if(profiles!==previousProfiles){
+   previousProfiles=profiles;
+   profile.replaceChildren();
+   for(const name of data.profiles)line("mobileProfile",name,null,"option").value=name;
+   profile.value=data.profiles[0]||"";
+  }
+  const wasActive=active;
+  active=data.active===true;
+  if(!active&&wasActive){
+   retireCode("O código já foi usado ou perdeu a validade.");
+  }else if(active&&!expiry)message.textContent="Há um código ativo. Cancele para gerar outro.";
+  syncButtons();
+  if(devices===previousList)return;
+  previousList=devices;
+  const hadFocus=Array.from(list.children).includes(document.activeElement);
+  list.replaceChildren();
+  for(const device of data.devices){
+   const name=device.name+" · "+device.profile;
+   line("deviceList","Acesso até "+new Date(device.expiresAt).toLocaleString("pt-BR"));
+   line("deviceList","Revogar acesso de "+name,()=>{
+    if(!writing&&visible()&&confirm("Desvincular "+name+"? O celular perderá o acesso à biblioteca."))
+     return requestDevice("revoke",{id:device.id});
+   });
+  }
+  if(!data.devices.length)line("deviceList","Nenhum celular vinculado.");
+  if(hadFocus)reload.focus();
+ }
+ async function requestDevice(endpoint,body){
+  if(!visible()||writing||(!body&&reading))return;
+  const write=!!body;
+  // Uma leitura iniciada antes de uma alteração não pode restaurar a lista antiga.
+  const id=++version;
+  reading=!write;writing=write;
+  if(write)message.textContent="Atualizando…";
+  syncButtons();
+  const options={headers:{Authorization:"Bearer "+host},cache:"no-store",mode:"same-origin",redirect:"error"};
+  if(typeof AbortSignal!=="undefined"&&AbortSignal.timeout)options.signal=AbortSignal.timeout(9000);
+  if(write){
+   options.method="POST";
+   options.headers["Content-Type"]="application/json";
+   options.body=JSON.stringify(body);
+  }
+  let refresh=false;
+  try{
+   const response=await fetch("/mobile/api/"+endpoint,options);
+   if(id!==version||!visible())return;
+   if(response.status===401||response.status===403){
+    revokeSession();
+    el("notice").textContent="Acesso encerrado. Leia o QR do anfitrião novamente.";
+    return;
+   }
+   if(!response.ok)throw Error();
+   const data=response.status===204?null:await response.json();
+   if(id!==version||!visible())return;
+   if(endpoint==="devices")showDevices(data);
+   else if(endpoint==="code")showCode(data,body.profile);
+   else{
+    if(endpoint==="cancel"){
+     clearCode();active=false;message.textContent="Código cancelado.";
+    }else message.textContent="Acesso revogado.";
+    refresh=true;
+   }
+  }catch{
+   if(id!==version||!visible())return;
+   if(write||!message.textContent)message.textContent="Não foi possível confirmar. Confira a conexão e atualize os aparelhos.";
+  }finally{
+   if(id===version){
+    reading=writing=false;
+    syncButtons();
+    if(refresh){
+     (endpoint==="cancel"?create:reload).focus();
+     await requestDevice("devices");
+    }
+   }
+  }
+ }
+ const refresh=()=>requestDevice("devices");
+ panel.ontoggle=()=>panel.open?refresh():reset();
+ create.onclick=()=>{if(!create.disabled)return requestDevice("code",{profile:profile.value});};
+ cancel.onclick=()=>{if(active)return requestDevice("cancel",{});};
+ reload.onclick=()=>{message.textContent="";return refresh();};
+ document.addEventListener?.("visibilitychange",()=>{
+  if(document.hidden){panel.open=false;reset();}
+ });
+ allow(null);
+ return {allow,refresh,countdown};
+})();
+act();
+setInterval(()=>{if(!document.hidden){act();pairedDevices.refresh();}},3000);
+setInterval(()=>{tick();pairedDevices.countdown();},500);

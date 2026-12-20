@@ -34,6 +34,24 @@
       <button id="end">Encerrar sala</button>
     </details>
   </div>
+  <details id="devicesPanel" hidden>
+    <summary>Parear celular</summary>
+    <p>Escolha quem vai usar a biblioteca no celular. Mostre o código só a essa pessoa. Para convidar alguém para a festa, use o link dos convidados.</p>
+    <label>Perfil do jogador<select id="mobileProfile" disabled></select></label>
+    <button id="createCode" disabled>Gerar código de uso único</button>
+    <p id="deviceMessage" role="status"></p>
+    <div id="codeBox" hidden>
+      <p id="pairOwner"></p>
+      <strong id="pairCode" tabindex="-1" aria-describedby="pairOwner"></strong>
+      <p id="pairTime" role="timer"></p>
+      <img id="pairQR" hidden alt="QR para parear o celular com o código acima">
+      <a id="pairLink" target="_blank" rel="noopener noreferrer">Abrir no próprio aparelho</a>
+    </div>
+    <button id="cancelCode" hidden>Cancelar código</button>
+    <h2>Aparelhos vinculados</h2>
+    <div id="deviceList"></div>
+    <button id="reloadDevices">Atualizar aparelhos</button>
+  </details>
 </section>
 <section id="upcoming" hidden>
   <h2>Fila de jogos</h2>

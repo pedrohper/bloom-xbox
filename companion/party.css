@@ -60,3 +60,16 @@ label{display:block;margin-top:12px}
 #events li,#archives li{padding:6px 0}
 #mode{margin-bottom:16px}
 #end,#revoke{color:#ffc6c0;background:#4d3346}
+#devicesPanel{margin-top:12px;border-top:1px solid #56607b}
+#devicesPanel h2{font-size:1.12rem;margin:24px 0 8px}
+#devicesPanel button,#pairLink{margin-right:0;width:100%}
+#createCode{background:#77e0cf;color:#112235;font-weight:650}
+#deviceMessage{color:#ffdfad}
+#deviceMessage:empty{display:none}
+#deviceList p{margin:12px 0 0;padding-top:12px;border-top:1px solid #56607b}
+#deviceList button,#cancelCode{background:#4d3346;color:#ffd7d3}
+#codeBox{margin:12px 0;padding:12px;background:#14192c;border-radius:18px;text-align:center}
+#codeBox p{margin:4px 0}
+#pairCode{display:block;color:#79e5d8;font-size:clamp(1.4rem,8vw,2rem);font-variant-numeric:tabular-nums;letter-spacing:.12em;overflow-wrap:anywhere}
+#pairQR{display:block;width:min(100%,256px);margin:12px auto 0;border-radius:8px}
+#pairLink{display:grid;place-items:center;min-height:48px;color:#79e5d8;text-underline-offset:4px}

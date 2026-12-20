@@ -23,3 +23,9 @@ test('limite de sessão e convite é absoluto, com leitura pública após expira
  assert.ok(check(now).host&&check(now).invited);
  assert.ok(!check(now+12*3600000).host&&!check(now+12*3600000).invited);
 });
+test('o limite de sessões da Festa preserva a gestão privada',()=>{
+ const secret='root',management='private',s=init(null,pool,now);
+ const admin=pair(s,{master:true,owner:true},secret,now,management);
+ for(let n=0;n<10;n++)pair(s,{master:true},secret,now,management);
+ assert.ok(authorize(s,{authorization:'Bearer '+admin.token},secret,now,management).manager);
+});

@@ -27,11 +27,14 @@ export function init(saved,pool,now){
 }
 
 // O segredo privado só serve para emitir sessões. Não incluir em disco ou nas respostas.
-export function authorize(s,headers,secret,now){
+export function authorize(s,headers,secret,now,management){
  const raw=headers.authorization?.startsWith('Bearer ')?headers.authorization.slice(7):'';
- const master=raw===secret;
+ const owner=!!management&&raw===management;
+ const master=raw===secret||owner;
  const key=raw&&digest(secret+':'+raw);
- const host=Boolean(key&&s.sessions.some(x=>x.key===key&&x.until>now));
+ const session=key&&s.sessions.find(x=>x.key===key&&x.until>now);
+ const manager=Boolean(management&&session?.owner===digest(management+':'+key));
+ const host=Boolean(session&&(!session.owner||manager));
  const code=headers['x-bloom-invite'];
  const player=headers['x-bloom-player'];
  const identity=validId(player)?digest(s.room.id+':'+player):null;
@@ -39,13 +42,16 @@ export function authorize(s,headers,secret,now){
  const reconnect=known&&known.until>now&&code&&known.proof===digest(code);
  const invited=Boolean(!s.room.closed&&code&&(s.room.inviteUntil>now&&code===s.room.invite||reconnect));
  const member=invited?known:null;
- return {master,host,invited,identity,member};
+ return {master,host,invited,identity,member,manager,owner,session:key};
 }
-export function pair(s,auth,secret,now){
+export function pair(s,auth,secret,now,management){
  if(!auth.master)forbidden();
  const raw=token();
- s.sessions=s.sessions.filter(x=>x.until>now).slice(-7);
- s.sessions.push({key:digest(secret+':'+raw),until:now+duration});
+ const active=s.sessions.filter(x=>x.until>now);
+ const sameRole=x=>Boolean(x.owner)===Boolean(auth.owner);
+ s.sessions=active.filter(x=>!sameRole(x)).concat(active.filter(sameRole).slice(-7));
+ const key=digest(secret+':'+raw);
+ s.sessions.push({key,until:now+duration,...(auth.owner?{owner:digest(management+':'+key)}:{})});
  return {token:raw};
 }
 
@@ -78,6 +84,7 @@ export function snapshot(s,auth,now,screen=false){
  if(auth.host||auth.member)room.myVote=s.poll.votes[auth.host?'host':auth.identity]??null;
  if(auth.master)room.pairRequired=true;
  if(auth.host){
+  if(auth.manager)room.mobile=true;
   room.host=true;room.matchId=r.matchId;
   room.archives=s.archives.map(({id,at,champion,results})=>({id,at,champion,results}));
   if(!r.closed&&r.inviteUntil>now)room.invite=r.invite;
@@ -120,9 +127,11 @@ function archive(s,now){
    history:r.history.slice(0,100),t:s.t,champions:s.champions});
  s.archives=s.archives.slice(0,20);
  r.closed=true;delete r.invite;delete r.inviteUntil;delete r.undo;
+ delete s.selectionOwner;
  s.selection=null;s.selectionExpiry=0;
 }
 function select(s,game,now){
+ delete s.selectionOwner;
  s.selection=game;s.selectionExpiry=game?now+600000:0;
  s.room.game=game??undefined;
 }
@@ -151,6 +160,7 @@ export function apply(s,auth,body,{pool,games},now){
  }
  // A enquete identifica o voto. Não exigir que todos votem em revisões diferentes.
  if(action!=='vote'&&revision!==r.revision)conflict();
+ if(auth.phone&&action==='select'&&value===null&&s.selectionOwner!==auth.phone)forbidden();
  if(r.closed&&action!=='reopen'&&action!=='revoke')conflict();
  switch(action){
  case 'join':case 'add':
@@ -168,7 +178,9 @@ export function apply(s,auth,body,{pool,games},now){
  case 'rotate':
   for(const m of r.members){delete m.proof;delete m.until;}
   Object.assign(r,invite(now));break;
- case 'revoke':s.sessions=[];break;
+ case 'revoke':
+  s.sessions=auth.manager?[]:s.sessions.filter(x=>x.owner);
+  break;
  case 'transfer':
   if(!['xbox','switch','phone','android'].includes(value))invalid();
   r.target=value;break;
@@ -189,7 +201,13 @@ export function apply(s,auth,body,{pool,games},now){
  }
  case 'select':
   if(value!==null&&!games.has(value))invalid();
-  select(s,games.get(value)??null,now);break;
+  if(auth.phone){
+   // Uma sugestão não confirma qual jogo está em andamento.
+   s.selection=games.get(value)??null;
+   s.selectionExpiry=s.selection?now+600000:0;
+   s.selectionOwner=s.selection?auth.phone:undefined;
+  }else select(s,games.get(value)??null,now);
+  break;
  case 'enqueue':enqueue(r,games.get(value));break;
  case 'remove':case 'next':case 'up':{
   const index=r.queue.findIndex(x=>x.id===value);

@@ -5,12 +5,13 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync(new URL('./party.js',import.meta.url),'utf8');
 const html=fs.readFileSync(new URL('./index.html',import.meta.url),'utf8');
-async function page(state,key='',games=[],session=new Map()){
- const node=()=>({textContent:'',value:'',hidden:false,disabled:false,children:[],attrs:{},append(n){this.children.push(n);},replaceChildren(){this.children=[];},setAttribute(k,v){this.attrs[k]=v;}});
+async function page(state,key='',games=[],session=new Map(),mobile){
+ const node=()=>({textContent:'',value:'',hidden:false,disabled:false,children:[],attrs:{},removeAttribute(k){delete this[k];},focus(){doc.activeElement=this;},append(n){this.children.push(n);},replaceChildren(){this.children=[];},setAttribute(k,v){this.attrs[k]=v;}});
  const ids=Object.fromEntries([...html.matchAll(/ id="(\w+)"/g)].map(m=>[m[1],node()]));
  const timers=[],sent=[],revoked=[],store=new Map(),requests=[],confirmations=[];let now=0,current=state,nextPost,online=true,allow=true;
+ const doc={hidden:false,addEventListener(name,fn){this['on'+name]=fn;},getElementById:id=>{assert.ok(ids[id],id);return ids[id];},createElement:node,querySelectorAll:()=>[]};
  vm.runInNewContext(source,{
-  document:{hidden:false,getElementById:id=>{assert.ok(ids[id],id);return ids[id];},createElement:node,querySelectorAll:()=>[]},
+  document:doc,Date:class extends Date{static now(){return 10000+now;}},
   location:{origin:'http://local',hash:key?'#'+key:''},history:{replaceState(){}},crypto,performance:{now:()=>now},
   URL:{createObjectURL:()=> 'blob:test',revokeObjectURL:x=>revoked.push(x)},
   confirm:text=>{confirmations.push(text);return allow;},
@@ -21,6 +22,7 @@ async function page(state,key='',games=[],session=new Map()){
   fetch:async(path,options)=>{
    requests.push({path,headers:options?.headers});
    if(!online)throw Error('sem rede');
+   if(path.startsWith('/mobile/api/'))return mobile(path.slice(12),options);
    if(path.startsWith('/art/'))return {ok:true,blob:async()=>({})};
    if(options?.body){
     sent.push({...JSON.parse(options.body),auth:options.headers.Authorization});
@@ -36,7 +38,7 @@ async function page(state,key='',games=[],session=new Map()){
  });
  const flush=()=>new Promise(r=>setImmediate(r));
  await flush();
- return {ids,sent,flush,revoked,requests,confirmations,session,online:v=>online=v,confirm:v=>allow=v,
+ return {ids,doc,store,sent,flush,revoked,requests,confirmations,session,online:v=>online=v,confirm:v=>allow=v,
   delayPost(){
    const {promise,resolve}=Promise.withResolvers();nextPost=promise;
    return (data,status=200)=>resolve({status,ok:!data.error,json:async()=>structuredClone(data)});
@@ -285,4 +287,118 @@ test('botão envia identificador do confronto e reflete o voto registrado no ser
  await p.ids.bracket.children.find(n=>n.textContent==='Ana venceu').onclick();
  assert.equal(p.sent[0].id,'partida-11');
  assert.equal(p.ids.options.children[0].attrs['aria-pressed'],'true');
+});
+
+function mobileAPI(){
+ const device={id:'device-1',name:'Moto G',profile:'Ronaldo',expiresAt:300000};
+ const api={calls:[],active:false,devices:[device],profiles:['Pedro','Ronaldo','Gustavo']};
+ api.request=async(path,options)=>{
+  api.calls.push({path,options});
+  const {devices,profiles,active}=api;
+  const response=(data,status=200)=>({ok:status<400,status,json:async()=>data});
+  if(api.expired)return response({},403);
+  if(path==='devices')return response({devices,profiles,active});
+  if(path==='code'){
+   api.active=true;
+   if(api.wait)await api.wait;
+   return response({code:'012345',expiresAt:70000,qr:'data:image/svg+xml;base64,PHN2Zy8+'});
+  }
+  if(path==='cancel')api.active=false;
+  if(path==='revoke')api.devices=[];
+  return response(null,204);
+ };
+ return api;
+}
+async function panel(api){
+ const p=await page(hostRoom({mobile:true}),'host',[],new Map(),api.request);
+ assert.equal(p.ids.devicesPanel?.hidden,false);
+ p.ids.devicesPanel.open=true;
+ await p.ids.devicesPanel.ontoggle();
+ await p.flush();
+ return p;
+}
+function noCode(ids){
+ assert.equal(ids.pairCode.textContent,'');
+ assert(!ids.pairLink.href);
+ assert(!ids.pairQR.src);
+ assert(ids.codeBox.hidden);
+}
+test('convidado e servidor sem gestão de dispositivos não habilitam pareamento',async()=>{
+ for(const [state,key] of [[room({mobile:true}),'join=guest'],[hostRoom(),'host'],[hostRoom({mobile:true}),'']]){
+  const p=await page(state,key);
+  assert(p.ids.devicesPanel?.hidden);
+  assert(!p.requests.some(x=>x.path.startsWith('/mobile/')));
+ }
+});
+test('código privado identifica o perfil e some ao ser usado sem gravar credenciais',async()=>{
+ const api=mobileAPI(),p=await panel(api);
+ assert.deepEqual(p.text('mobileProfile'),api.profiles);
+ p.ids.mobileProfile.value='Ronaldo';
+ await p.ids.createCode.onclick();
+ assert.equal(p.ids.pairCode.textContent,'012345');
+ assert.equal(p.ids.pairLink.href,'http://local/mobile/#pair=012345');
+ assert.match(p.ids.pairQR.src,/^data:image\/svg/);
+ const call=api.calls.find(x=>x.path==='code');
+ assert.deepEqual(JSON.parse(call.options.body),{profile:'Ronaldo'});
+ assert.equal(call.options.method,'POST');
+ assert(api.calls.every(x=>x.options.cache==='no-store'&&x.options.headers.Authorization==='Bearer host'));
+ for(const value of [...p.store.values(),...p.session.values()])assert.doesNotMatch(value,/012345|host/);
+ api.active=false;
+ await p.tick(3000);noCode(p.ids);
+ assert.equal(p.doc.activeElement===p.ids.createCode,true);
+});
+test('cancela ou expira o QR e remove o link mesmo sem conexão',async()=>{
+ const api=mobileAPI(),p=await panel(api);
+ p.ids.mobileProfile.value='Pedro';
+ await p.ids.createCode.onclick();await p.ids.cancelCode.onclick();
+ noCode(p.ids);assert(api.calls.some(x=>x.path==='cancel'));
+ await p.ids.createCode.onclick();p.online(false);
+ await p.tick(61000);noCode(p.ids);
+ assert.match(p.ids.deviceMessage.textContent,/expirou/i);
+});
+test('exige confirmação individual e remove o aparelho pelo identificador',async()=>{
+ const api=mobileAPI(),p=await panel(api);
+ const button=p.ids.deviceList.children.find(n=>n.textContent.includes('Revogar'));
+ assert.match(button.textContent,/Moto G.*Ronaldo/);
+ p.confirm(false);await button.onclick();
+ assert(!api.calls.some(x=>x.path==='revoke'));
+ p.confirm(true);await button.onclick();await p.flush();
+ assert.deepEqual(JSON.parse(api.calls.find(x=>x.path==='revoke').options.body),{id:'device-1'});
+ assert(!p.text('deviceList').join().includes('Moto G'));
+});
+test('não exibe código atrasado quando a sessão muda no meio da geração',async()=>{
+ const api=mobileAPI(),p=await panel(api);
+ const {promise,resolve}=Promise.withResolvers();api.wait=promise;
+ p.ids.mobileProfile.value='Gustavo';
+ const pending=p.ids.createCode.onclick();
+ p.set(room({revision:8}));await p.tick(3000);
+ resolve();await pending;noCode(p.ids);
+ assert(p.ids.devicesPanel.hidden);assert.equal(p.ids.deviceList.children.length,0);
+});
+test('fecha o painel e apaga credenciais se a API de gestão revoga a sessão',async()=>{
+ const api=mobileAPI(),p=await panel(api);
+ api.expired=true;p.ids.mobileProfile.value='Pedro';
+ await p.ids.createCode.onclick();noCode(p.ids);
+ assert(p.ids.devicesPanel.hidden);assert.equal(p.ids.mobileProfile.children.length,0);
+ assert.equal(p.ids.invite.value,'');
+});
+test('ocultar a aba limpa código e nomes, fecha a gestão e suspende consultas',async()=>{
+ const api=mobileAPI(),p=await panel(api);
+ await p.ids.createCode.onclick();
+ assert.equal(p.ids.pairCode.textContent,'012345');
+ const calls=api.calls.length;
+ p.doc.hidden=true;p.doc.onvisibilitychange();
+ noCode(p.ids);
+ assert(!p.ids.devicesPanel.open);assert.equal(p.ids.deviceList.children.length,0);
+ p.doc.hidden=false;await p.tick(3000);
+ assert.equal(api.calls.length,calls);
+ p.ids.devicesPanel.open=true;await p.ids.devicesPanel.ontoggle();
+ assert(!p.ids.cancelCode.hidden);
+ noCode(p.ids);
+});
+test('após perder o convite, a tela pública não revela o voto anterior',async()=>{
+ const p=await page(room({me:'A1',myVote:0}),'join=convite');
+ await p.ids.options.children[0].onclick();
+ p.set(room({revision:6,invited:false}));await p.tick(3000);
+ assert.equal(p.ids.options.children[0].attrs['aria-pressed'],'false');
 });

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#161b2e">
+  <title>bloom · Minha biblioteca</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./app.css">
+  <script defer src="./app.js"></script>
+</head>
+<body>
+<header>
+  <a class="brand" href="./" aria-label="Bloom, voltar à entrada">
+    <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true">
+      <g fill="currentColor"><rect x="3" y="1" width="11" height="13" rx="5.5"/><rect x="18" y="1" width="11" height="13" rx="5.5"/><rect x="3" y="18" width="11" height="13" rx="5.5"/><rect x="18" y="18" width="11" height="13" rx="5.5"/></g>
+      <circle cx="16" cy="16" r="9" fill="currentColor"/><circle cx="16" cy="16" r="4" fill="#161b2e"/>
+    </svg>bloom
+  </a>
+  <button id="logout" class="ghost" hidden>Desvincular</button>
+</header>
+<main>
+  <p id="status" role="status">Conectando…</p>
+  <button id="retry" hidden>Tentar de novo</button>
+  <noscript>Ative o JavaScript para parear seu celular.</noscript>
+  <section id="gate" class="panel" hidden>
+    <div class="illustration" aria-hidden="true">
+      <svg viewBox="0 0 280 126" width="280" height="126" fill="none">
+        <g transform="rotate(-9 105 58)" stroke="#151c34" stroke-width="4">
+          <rect x="41" y="16" rx="13" width="147" height="90" fill="#86b6cb"/>
+          <rect x="41" y="10" rx="13" width="147" height="90" fill="#edf8fd"/>
+          <rect x="51" y="20" rx="7" width="127" height="70" fill="#25445f"/>
+          <path d="M53 70L94 34L130 68L150 49L176 69V84Q176 88 170 88H58Q53 88 53 84Z" fill="#73dece" stroke="none"/>
+          <circle cx="125" cy="37" r="9" fill="#ffd075" stroke="none"/>
+        </g>
+        <g transform="rotate(11 203 65)" stroke="#151c34" stroke-width="4">
+          <rect x="171" y="18" width="62" height="102" rx="14" fill="#8984dc"/>
+          <rect x="175" y="15" width="62" height="102" rx="14" fill="#c4bfff"/>
+          <rect x="183" y="24" width="46" height="48" rx="6" fill="#191e38"/>
+          <path d="M194 46L203 55L218 38" stroke="#74ebd4" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M194 84V99M186.5 91.5H201.5" stroke-width="6" stroke-linecap="round"/>
+          <circle cx="214" cy="95" r="4" fill="#ffbe74"/><circle cx="225" cy="86" r="4" fill="#ffbe74"/>
+        </g>
+      </svg>
+    </div>
+    <form id="pair">
+      <h1>Parear celular</h1>
+      <p>Peça o código de seis dígitos a quem organiza a sala da casa.</p>
+      <label for="code">Código de pareamento</label>
+      <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="000000">
+      <label for="name">Nome deste aparelho</label>
+      <input id="name" name="device" required maxlength="32" pattern=".*\S.*" autocomplete="off" placeholder="Meu celular">
+      <button class="primary" id="connect">Parear celular</button>
+    </form>
+    <div id="identity" hidden>
+      <h1 id="who"></h1>
+      <p id="device"></p>
+      <button class="primary" id="enter">Sim, abrir biblioteca</button>
+      <p>Se este perfil não é seu, desvincule o aparelho antes de parear novamente.</p>
+    </div>
+  </section>
+  <section id="private" hidden>
+    <p class="eyebrow" id="owner"></p>
+    <h1 id="title" tabindex="-1">Minha biblioteca</h1>
+    <nav aria-label="Minha coleção">
+      <button id="library">Biblioteca</button>
+      <button id="favorites">Favoritos</button>
+      <button id="history">Histórico</button>
+    </nav>
+    <div id="browse">
+      <label class="sr" for="search">Buscar jogo</label>
+      <input id="search" type="search" autocomplete="off" placeholder="Buscar jogo">
+      <div class="row">
+        <label>Plataforma<select id="platform"></select></label>
+        <label>Franquia<select id="franchise"></select></label>
+      </div>
+      <p id="count" role="status"></p>
+      <div id="grid"></div>
+      <button id="more" hidden>Mostrar mais jogos</button>
+      <button id="reset" hidden>Limpar filtros</button>
+    </div>
+    <div id="timeline" hidden>
+      <p id="total"></p>
+      <p>Tempo informado por você, sem contar o placar da Festa.</p>
+      <div id="recent"></div>
+    </div>
+    <a id="saves" hidden rel="noreferrer">Gerenciar saves no Hub · exige login</a>
+  </section>
+</main>
+<footer>
+  <button class="ghost" id="install" hidden>Instalar Bloom</button>
+  <p id="installHelp"></p>
+  <a href="/" rel="noreferrer">Ir à Festa</a>
+</footer>
+<dialog id="card" aria-labelledby="game">
+  <div class="heading"><span id="system"></span><button id="close" autofocus>Fechar</button></div>
+  <h2 id="game"></h2>
+  <button id="star" aria-pressed="false">Favorito</button>
+  <h3>Na sala da casa</h3>
+  <p id="roomState"></p>
+  <div class="row">
+    <button id="suggest">Sugerir na TV</button>
+    <button id="enqueue">Adicionar à fila</button>
+  </div>
+  <button class="ghost" id="clear">Retirar minha sugestão</button>
+  <form id="session">
+    <h3>Tempo de jogo</h3>
+    <p>Registro manual no seu perfil. Não altera os saves.</p>
+    <label for="minutes">Minutos jogados</label>
+    <div class="row">
+      <input type="number" id="minutes" min="1" max="1440" step="1" required inputmode="numeric" placeholder="30">
+      <button id="review" type="submit">Revisar</button>
+    </div>
+    <button type="button" id="confirm" class="primary" hidden></button>
+  </form>
+  <p role="status" id="feedback"></p>
+</dialog>
+</body>
+</html>
