@@ -180,7 +180,8 @@ test("Festa blocks launch from search, card, Doctor, library and Saves even afte
   await press("right","right","right","a","b","y","y","a");
   assert.deepEqual(await launches(),[]);
   assert.match(await page.locator("#status").innerText(), /Festa.*save/i);
-  await press("view","a",...doctorKeys,"down","a");
+  await press("view","a");
+  assert.doesNotMatch(await page.locator("#plus").innerText(),/Bloom Doctor/);
   assert.deepEqual(await launches(),[]);
   await press("menu","a","a","a");
   assert.deepEqual(await launches(),[]);
@@ -231,7 +232,8 @@ test("acceptance and spurious active do not start a session; player confirmation
   const {page,press,send} = await start(t);
   await press("right","a","y","y","down","a");
   const token = await attempt(page);
-  assert.ok(token);
+  assert.equal(await page.evaluate(()=>window.isSecureContext),true);
+  assert.match(token,/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
   assert.equal((await read(page,"Ronaldo:records"))["s|b"].outcome,"attempt");
   await send({type:"launched",id:1,attempt:token});
   await send({type:"active",active:true});
@@ -362,4 +364,19 @@ test("while native dispatch is pending even B and profile clicks cannot abandon 
   assert.equal((await read(page,"records"))["s|a"].failure,"Falhou");
   await press("a");
   assert.deepEqual(await launches(),[0,0]);
+});
+
+test("a party card cannot display or modify personal favorites, ratings or completion medals",async t=>{
+  const {page,press} = await withExtras(t);
+  await page.evaluate(()=>{
+    localStorage.setItem("records",JSON.stringify({"s|rom/Teste.zip":{stage:"Zerado",rating:5}}));
+    localStorage.setItem("favorites",JSON.stringify(["s|rom/Teste.zip"]));
+  });
+  await press("a","down","right","right","a","a");
+  const view = page.locator('#plus[data-view="card"]');
+  assert.equal(await view.isVisible(),true);
+  assert.doesNotMatch(await view.innerText(),/favorit|Zerado|5 \/ 5|Avaliação|Progresso|Bloom Doctor/i);
+  await press("down","a","b");
+  assert.deepEqual(await read(page,"favorites"),["s|rom/Teste.zip"]);
+  assert.deepEqual(await read(page,"records"),{"s|rom/Teste.zip":{stage:"Zerado",rating:5}});
 });

@@ -52,7 +52,7 @@ if (($protocols -join ',') -cne 'retrohub' -or ($capabilities -join ',') -cne 'p
     throw 'Os protocolos, recursos ou extensões declarados no manifesto diferem da configuração.'
 }
 
-foreach ($required in @('AppxSignature.p7x','RetroHub.Xbox.exe','Web/index.html','Web/app.js','Web/plus.js','Web/app.css','Web/party.svg')) {
+foreach ($required in @('AppxSignature.p7x','RetroHub.Xbox.exe','Web/index.html','Web/app.js','Web/plus.js','Web/launch.js','Web/app.css','Web/party.svg')) {
     if (!(Test-Path "$unpacked/$required" -PathType Leaf)) { throw "Arquivo ausente do pacote: $required" }
 }
 foreach ($cue in @('move','open','back','star','tab')) {

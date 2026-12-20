@@ -13,7 +13,7 @@ function partyContext() {
   return selectedProfile() || trail.some(item => item.kind === "party" || item.kind === "score");
 }
 function saveNotice() {
-  return partyContext() ? "Festa bloqueada para proteger os saves pessoais" : "Saves compartilhados neste Xbox";
+  return partyContext() ? "Festa · Saves pessoais protegidos" : "Saves compartilhados neste Xbox";
 }
 
 function launchGame(game, doctor=false) {

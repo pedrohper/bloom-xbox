@@ -200,18 +200,20 @@ function renderPanel() {
     text("O índice não identifica a edição. Abrir o jogo não carrega um estado.");
     for(const game of data) add(game.key.split("|").slice(1).join("|"),()=>launchGame(game),game.core);
   } else if(kind==="card") {
-    const g=data,rec=entryFor(g);
+    const g=data,personal=!partyContext(),rec=personal ? entryFor(g) : {};
     title(displayTitle(g.name),[g.system,g.year,genreOf(g),g.tags[0]?g.tags[0]+"P":"",g.developer].filter(Boolean).join("  ·  "));
     if(g.cover || g.square)hero(coverUrl(g,true));
     if(g.description)text(g.description);
     text([g.core,rec.confirmed?rec.confirmed+" partidas":"",rec.rating?rec.rating+" / 5":""].filter(Boolean).join("  ·  "));
-    add("Jogar",()=>launchGame(g),saveNotice());
-    add(favorites.includes(g)?"Remover dos favoritos":"Favoritar",()=>{toggleFavorite(g);draw();renderPanel();});
-    cycle("Progresso",["Sem marca","Quero jogar","Jogando","Zerado"],rec.stage||"Sem marca",stage=>updateRecord(g,{stage}));
-    cycle("Avaliação",[0,1,2,3,4,5],rec.rating||0,rating=>updateRecord(g,{rating}));
+    add(personal?"Jogar":"Abertura bloqueada",()=>launchGame(g),saveNotice());
+    if(personal) {
+      add(favorites.includes(g)?"Remover dos favoritos":"Favoritar",()=>{toggleFavorite(g);draw();renderPanel();});
+      cycle("Progresso",["Sem marca","Quero jogar","Jogando","Zerado"],rec.stage||"Sem marca",stage=>updateRecord(g,{stage}));
+      cycle("Avaliação",[0,1,2,3,4,5],rec.rating||0,rating=>updateRecord(g,{rating}));
+    }
     add("Controles e detalhes",()=>showPanel("details",g));
-    add("Bloom Doctor",()=>showPanel("report",g),rec.issue|| (rec.failure?"Falha ao abrir":"Compatibilidade"));
-    const saveIndex=partyContext() ? -1 : saved.findIndex(s=>s.game===g);
+    if(personal)add("Bloom Doctor",()=>showPanel("report",g),rec.issue|| (rec.failure?"Falha ao abrir":"Compatibilidade"));
+    const saveIndex=personal ? saved.findIndex(s=>s.game===g) : -1;
     if(saveIndex>=0) {
       const {history}=saved[saveIndex];
       add("Ver saves",()=>{closePanel();slot=saveIndex;openSaves();},stamp(history[0].date));
