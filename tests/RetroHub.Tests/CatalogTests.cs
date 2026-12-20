@@ -109,5 +109,20 @@ namespace RetroHub.Tests
                     Assert.Contains(escaped, parts[0]);
             }
         }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        public void EmulatorReturnIdentifiesOnlyTheDispatchedAttempt(int system)
+        {
+            var game = Catalog.ReadGames(Catalog.ReadSystems(Systems)[system], Games, out _)[0];
+            var attempt = Guid.NewGuid();
+            var link = LaunchLink.Create('R', game, attempt);
+            var callback = new Uri(link.AbsoluteUri.Split('&')[1].Substring("launchOnExit=".Length));
+            Assert.Equal(attempt.ToString(), LaunchLink.ReturnedAttempt(callback));
+            Assert.Null(LaunchLink.ReturnedAttempt(new Uri("retrohub:")));
+            Assert.Null(LaunchLink.ReturnedAttempt(new Uri("retrohub:invalid")));
+            Assert.Null(LaunchLink.ReturnedAttempt(new Uri("file:///" + attempt)));
+        }
     }
 }

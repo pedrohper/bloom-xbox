@@ -692,6 +692,11 @@ function dockInput(key) {
 }
 function handleInput(key) {
   if (resetIdle()) return;
+  if (pendingLaunch) {
+    if (!pendingLaunch.acceptedAt && key !== "b") return;
+    // Continued navigation without leaving Bloom is not a return.
+    abandonLaunch();
+  }
   if (trail.length) return panelInput(key);
   if (!browse.hidden) {
     if (key === "y") return quickSearch(groups[category]?.games);
@@ -765,20 +770,6 @@ function libraryInput(key) {
 
 function gameLabel(game) {
   return game.name + " · " + game.system;
-}
-
-function partyContext() {
-  return selectedProfile() || trail.some(item => item.kind === "party" || item.kind === "score");
-}
-function saveNotice() {
-  return partyContext() ? "Festa bloqueada para proteger os saves pessoais" : "Saves compartilhados neste Xbox";
-}
-function launchGame(game) {
-  if (!playerChosen || !ready) return;
-  if (partyContext()) return notify(saveNotice());
-  sound("open");
-  notify(saveNotice());
-  post("launch", {id:game.id});
 }
 
 function makeTile(game) {
@@ -909,37 +900,22 @@ bridge.addEventListener("message", ({ data }) => {
       resetIdle();
       notify(data.message);
       draw();
-      if (!playerChosen) {
+      if (!playerChosen && !recoverLaunch(data.returnedAttempt)) {
         showPanel("welcome", null, profiles.indexOf(profile));
       }
       break;
-    case "launchFailed": {
-      const g=all.find(item=>item.id===data.id);
-      if(g) {
-        records[g.key]=doctorRecord(entryFor(g),data.message,Date.now());
-        remember(scoped("records"),records);
-      }
-      break;
-    }
+    case "launchFailed":
     case "launched":
-      startSession(data.id);
-      resume(data.id);
-      notify("");
-      draw();
-      break;
     case "select":
-      finishSession();
-      if (data.id >= 0 && recent[0]?.id === data.id) resume(data.id);
-      if (data.id >= 0) diagnostics.hidden = true;
-      notify(data.message);
-      draw();
+      dispatchResult(data);
       break;
     case "partyState":
       live = data.state || null;
       if (["score","network"].includes(trail.at(-1)?.kind)) renderPanel();
       break;
     case "active":
-      if (data.active) { finishSession(); resetIdle(); }
+      launchActivity(data.active);
+      if (data.active) resetIdle();
       else { clearTimeout(idle); clearInterval(slide); }
       break;
     case "status":
@@ -961,7 +937,7 @@ bridge.addEventListener("message", ({ data }) => {
 
 document.querySelector("footer").hidden = true;
 document.querySelector("#player").addEventListener("click", () => {
-  if (ready && !trail.length && avatars.hidden && preferences.hidden && browse.hidden && saves.hidden && help.hidden && diagnostics.hidden)
+  if (ready && !pendingLaunch && !trail.length && avatars.hidden && preferences.hidden && browse.hidden && saves.hidden && help.hidden && diagnostics.hidden)
     showPanel("profiles", null, profiles.indexOf(profile));
   syncFocus();
 });

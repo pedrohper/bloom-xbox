@@ -7,7 +7,15 @@ namespace RetroHub.Core
         public static bool UsesXbsx2(Game game) =>
             string.Equals(game.System.Core, "xbsx2.dll", StringComparison.OrdinalIgnoreCase);
 
-        public static Uri Create(char drive, Game game)
+        public static string ReturnedAttempt(Uri callback)
+        {
+            if (callback == null || !callback.IsAbsoluteUri || callback.Scheme != "retrohub")
+                return null;
+            var value = callback.OriginalString.Substring("retrohub:".Length);
+            return Guid.TryParseExact(value, "D", out var id) ? id.ToString() : null;
+        }
+
+        public static Uri Create(char drive, Game game, Guid? attempt = null)
         {
             if ((drive < 'A' || drive > 'Z') && (drive < 'a' || drive > 'z'))
                 throw new ArgumentOutOfRangeException(nameof(drive));
@@ -20,7 +28,7 @@ namespace RetroHub.Core
                 ? "xbsx2:?cmd=xbsx2.exe"
                 : "retroarch:?cmd=retroarch -L cores\\" + core;
             var rom = drive + ":\\" + game.RomPath;
-            return new Uri(command + " \"" + Uri.EscapeDataString(rom) + "\"&launchOnExit=retrohub:");
+            return new Uri(command + " \"" + Uri.EscapeDataString(rom) + "\"&launchOnExit=retrohub:" + attempt);
         }
     }
 }

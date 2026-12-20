@@ -56,8 +56,8 @@ test("recommendations avoid finished games, failures and duplicate editions",()=
  assert.deepEqual(Array.from(list,g=>g.key),["E"]);
 });
 test("local medals count distinct played games and marked finishes",()=>{
- const badges=context.medals({a:{launches:40},b:{stage:"Zerado"}});
- assert.deepEqual(Array.from(badges.slice(0,2),b=>b.count),[1,1]);
+ const badges=context.medals({a:{launches:40},b:{stage:"Zerado"},c:{confirmed:2},d:{confirmed:1}});
+ assert.deepEqual(Array.from(badges.slice(0,2),b=>b.count),[2,1]);
 });
 test("dynamic backdrop is stable for each game and respects the palette",()=>{
  assert.equal(context.tintFor("Mario"),context.tintFor("Mario"));

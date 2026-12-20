@@ -91,11 +91,11 @@ test("results announce the edition, View opens details, A launches the selected 
 });
 
 test("A launches directly from results, a failure leaves the selection ready to retry", async t => {
-  const {press, send, launches} = await start(t);
+  const {page,press, send, launches} = await start(t);
   await press("a","y","y","down","a");
   assert.deepEqual(await launches(), [1]);
   await send({type:"status",message:"Abrindo…"});
-  await send({type:"launchFailed", id:1, message:"Erro"});
+  await send({type:"launchFailed", id:1, attempt:await attempt(page), message:"Erro"});
   await send({type:"status",message:"Erro"});
   await press("a");
   assert.deepEqual(await launches(), [1,1]);
@@ -124,7 +124,12 @@ test("the preview shows the region before launch even if two games have the same
   await press("a","a","left","up","right","right");
   assert.match(await page.locator("#platforms .focused").innerText(), /Europe/);
   await press("a");
-  await send({type:"launched",id:1});
+  await send({type:"launched",id:1,attempt:await attempt(page)});
+  await send({type:"active",active:false});
+  await send({type:"active",active:true});
+  await press("a");
+  assert.match(await page.locator("#platforms .focused").innerText(), /Europe/);
+  await press("b");
   assert.match(await page.locator("#caption").innerText(), /Europe/);
   assert.equal(await page.locator("#home-actions").isVisible(), true);
 });
@@ -216,4 +221,107 @@ test("ambiguous save names require selecting a file before dispatch", async t =>
   assert.match(await page.locator("#plus").innerText(),/Teste\.sfc/);
   await press("down","a");
   assert.deepEqual(await launches(),[1]);
+});
+
+const attempt = page => page.evaluate(()=>messages.filter(m=>m.type==="launch").at(-1).attempt);
+const read = (page,key) => page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+
+test("acceptance and spurious active do not start a session; player confirmation credits the original profile once", async t => {
+  const {page,press,send} = await start(t);
+  await press("right","a","y","y","down","a");
+  const token = await attempt(page);
+  assert.ok(token);
+  assert.equal((await read(page,"Ronaldo:records"))["s|b"].outcome,"attempt");
+  await send({type:"launched",id:1,attempt:token});
+  await send({type:"active",active:true});
+  assert.equal((await read(page,"Ronaldo:records"))["s|b"].outcome,"accepted");
+  assert.equal(await read(page,"Ronaldo:sessions"),null);
+  assert.equal(await read(page,"Ronaldo:recent"),null);
+  await send({type:"active",active:false});
+  await send({type:"active",active:true});
+  await send({type:"select",attempt:token,id:1});
+  assert.equal((await read(page,"Ronaldo:records"))["s|b"].outcome,"returned");
+  assert.equal(await read(page,"Ronaldo:sessions"),null);
+  assert.equal(await page.locator('#plus[data-view="outcome"]').isVisible(),true);
+  await press("a");
+  await send({type:"select",attempt:token,id:1});
+  const history = await read(page,"Ronaldo:sessions");
+  assert.equal(history.length,1);
+  assert.equal(history[0].attempt,token);
+  assert.equal(history[0].key,"s|b");
+  assert.equal((await read(page,"Ronaldo:records"))["s|b"].confirmed,1);
+  assert.equal(await read(page,"sessions"),null);
+  assert.deepEqual(await read(page,"Ronaldo:recent"),["s|b"]);
+  assert.match(await page.evaluate(()=>document.activeElement.getAttribute("aria-label")||""), /Europe/);
+});
+
+test("failed dispatch stays retryable and late events from the same file cannot certify another attempt", async t => {
+  const {page,press,send} = await start(t);
+  await press("a","y","y","a");
+  const first = await attempt(page);
+  await send({type:"launchFailed",id:0,attempt:first,message:"Emulador indisponível"});
+  assert.equal((await read(page,"records"))["s|a"].failure,"Emulador indisponível");
+  await press("a");
+  const next = await attempt(page);
+  assert.notEqual(first,next);
+  await send({type:"launched",id:0,attempt:first});
+  await send({type:"select",id:0,attempt:first});
+  assert.equal((await read(page,"records"))["s|a"].outcome,"attempt");
+  await send({type:"select",id:0,attempt:next});
+  await send({type:"launched",id:0,attempt:next});
+  await press("down","a");
+  const record = (await read(page,"records"))["s|a"];
+  assert.equal(record.issue,"Tela preta");
+  assert.ok(record.testedAt);
+  assert.equal(await read(page,"sessions"),null);
+  assert.equal(await read(page,"recent"),null);
+});
+
+test("a Doctor retest returns to the report and never awards play credit", async t => {
+  const {page,press,send} = await start(t);
+  await press("a","y","y","down","view",...doctorKeys,"down","a");
+  const token = await attempt(page);
+  await send({type:"launched",id:1,attempt:token});
+  await send({type:"select",attempt:token,id:1});
+  assert.match(await page.locator("#plus").innerText(), /teste.*funcionou/is);
+  await press("a");
+  assert.equal(await page.locator('#plus[data-view="report"]').isVisible(),true);
+  assert.match(await page.evaluate(()=>document.activeElement.textContent),/Testar de novo/);
+  const r = (await read(page,"records"))["s|b"];
+  assert.equal(r.tested,"Funciona");
+  assert.equal(r.confirmed,undefined);
+  assert.equal(await read(page,"sessions"),null);
+  assert.equal(await read(page,"recent"),null);
+});
+
+test("only a correlated cold return restores the edition by key after catalog reorder", async t => {
+  const {page,press,send} = await start(t);
+  await press("right","a","y","y","down","a");
+  const token = await attempt(page);
+  await send({type:"launched",id:1,attempt:token});
+  await page.reload();
+  const catalog = [{name:"SNES",games:[{...systems[0].games[1],id:0}]}];
+  await send({type:"catalog",systems:catalog,returnedAttempt:token,message:""});
+  assert.equal(await page.locator('#plus[data-view="outcome"]').isVisible(),true);
+  assert.match(await page.locator("#plus").innerText(), /Europe/);
+  await press("a");
+  assert.deepEqual(await read(page,"Ronaldo:recent"),["s|b"]);
+  await page.reload();
+  await send({type:"catalog",systems:catalog,returnedAttempt:token,message:""});
+  assert.equal(await page.locator('#plus[data-view="welcome"]').isVisible(),true);
+});
+
+test("an ordinary restart never resumes a pending launch or credits another player", async t => {
+  const {page,press,send} = await start(t);
+  await press("a","y","y","a");
+  const token = await attempt(page);
+  await send({type:"launched",id:0,attempt:token});
+  await page.reload();
+  await send({type:"catalog",systems,message:""});
+  assert.equal(await page.locator('#plus[data-view="welcome"]').isVisible(),true);
+  await press("right","a");
+  await send({type:"select",attempt:token,id:0});
+  assert.equal(await page.locator("#plus").isVisible(),false);
+  assert.equal(await read(page,"Ronaldo:sessions"),null);
+  assert.equal(await read(page,"sessions"),null);
 });

@@ -14,7 +14,7 @@ function remember(key, value) {
 const fold = text => text.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 const panel = () => document.querySelector("#plus");
 let trail = [], records = {}, sessions = [], idle, slide, query = "";
-let styles = {}, party = {}, activeSession, capacity = "", live = null;
+let styles = {}, party = {}, capacity = "", live = null;
 function pollPanel() {
   if (!document.hidden && party.url && ["score","network"].includes(trail.at(-1)?.kind)) post("party");
 }
@@ -38,7 +38,7 @@ function profileAvatar(name) {
 }
 function switchProfile(name) {
   playerChosen = true;
-  finishSession();
+  abandonLaunch();
   profile = name;
   remember("active-profile", name);
   Object.assign(prefs,{theme:"dark",sound:true,motion:!matchMedia("(prefers-reduced-motion: reduce)").matches},readValue(scoped("bloom-settings"),{}));
@@ -60,25 +60,6 @@ function switchProfile(name) {
   if (!all.length) notify("Conecte o SSD e pressione A para reler.",true);
   else if (selectedProfile()) showPanel("party");
   else notify(profile + " · " + saveNotice());
-}
-function startSession(id) {
-  const game = all.find(g=>g.id===id);
-  if (!game) return;
-  const item = {key:game.key, start:Date.now()};
-  sessions.unshift(item);
-  sessions.length = Math.min(sessions.length,500);
-  activeSession = item;
-  records[game.key] = {...doctorRecord(entryFor(game),null,item.start), launches:(entryFor(game).launches||0)+1};
-  remember(scoped("records"), records);
-  remember(scoped("sessions"), sessions);
-  closePanel();
-}
-function finishSession() {
-  if (!activeSession) return;
-  const elapsed = Date.now()-activeSession.start;
-  if (elapsed > 0 && elapsed < 12*3600000) activeSession.duration = elapsed;
-  activeSession = null;
-  remember(scoped("sessions"),sessions);
 }
 function closePanel() {
   trail = [];
@@ -223,7 +204,7 @@ function renderPanel() {
     title(displayTitle(g.name),[g.system,g.year,genreOf(g),g.tags[0]?g.tags[0]+"P":"",g.developer].filter(Boolean).join("  ·  "));
     if(g.cover || g.square)hero(coverUrl(g,true));
     if(g.description)text(g.description);
-    text([g.core,rec.launches?rec.launches+" aberturas":"",rec.rating?rec.rating+" / 5":""].filter(Boolean).join("  ·  "));
+    text([g.core,rec.confirmed?rec.confirmed+" partidas":"",rec.rating?rec.rating+" / 5":""].filter(Boolean).join("  ·  "));
     add("Jogar",()=>launchGame(g),saveNotice());
     add(favorites.includes(g)?"Remover dos favoritos":"Favoritar",()=>{toggleFavorite(g);draw();renderPanel();});
     cycle("Progresso",["Sem marca","Quero jogar","Jogando","Zerado"],rec.stage||"Sem marca",stage=>updateRecord(g,{stage}));
@@ -244,7 +225,7 @@ function renderPanel() {
     } else text(data.controls || "Consulte o mapeamento no menu do emulador.");
     text(data.description||"");add("Voltar",popPanel);
   } else if(kind==="personal") {
-    title("Minha coleção",profile);hero(icon(avatar));text(sessions.length+" aberturas registradas");
+    title("Minha coleção",profile);hero(icon(avatar));text(sessions.filter(s=>s.attempt).length+" partidas confirmadas");
     for(const stage of ["Quero jogar","Jogando","Zerado"]) {
       const games=all.filter(g=>entryFor(g).stage===stage);
       add(stage,()=>{if(games.length)showPanel("results",games);},String(games.length));
@@ -256,7 +237,7 @@ function renderPanel() {
     const badges=medals(records);
     title("Medalhas Bloom",profile);
     hero(icon(avatar));text(badges.filter(b=>b.count>=b.target).length+" de "+badges.length+" medalhas locais");
-    text("Baseadas nas aberturas e nas suas marcações, independentes do RetroAchievements.");
+    text("Baseadas nas partidas confirmadas e nas suas marcações, independentes do RetroAchievements.");
     for(const b of badges)add((b.count>=b.target?"Conquistada · ":"")+b.name,()=>showPanel("history"),Math.min(b.count,b.target)+"/"+b.target+" "+b.unit);
     foot.textContent="A  Retrospectiva       B  Voltar";
   } else if(kind==="recommend"){
@@ -266,13 +247,14 @@ function renderPanel() {
     if(!picks.length){text("Marque um jogo como Quero jogar ou favorite um título com gênero.");add("Buscar jogos",()=>showPanel("filter",{}));}
     for(const g of picks)gameRow(g,genreOf(g));
   } else if(kind==="history") {
-    const year=state.year??new Date().getFullYear(),stats=yearSummary(sessions,year);
+    const confirmed=sessions.filter(s=>s.attempt);
+    const year=state.year??new Date().getFullYear(),stats=yearSummary(confirmed,year);
     title("Retrospectiva "+year,"LB / RB muda o ano");
-    text(stats.total+" aberturas · "+stats.distinct+" jogos");text(stats.minutes+" fora do Bloom em sessões com retorno.");
+    text(stats.total+" partidas confirmadas · "+stats.distinct+" jogos");text(stats.minutes+" fora do Bloom em sessões com retorno.");
     const map=new Map(all.map(g=>[g.key,g]));
     const best=map.get(stats.ranking[0]?.[0]);
-    if(best){if(best.cover || best.square)hero(cover(best));text("Mais aberto · "+displayTitle(best.name));}
-    for(const s of sessions.filter(s=>new Date(s.start).getFullYear()===year)) {
+    if(best){if(best.cover || best.square)hero(cover(best));text("Mais jogado · "+displayTitle(best.name));}
+    for(const s of confirmed.filter(s=>new Date(s.start).getFullYear()===year)) {
       const g=map.get(s.key);if(g)gameRow(g,stamp(s.start)+(s.duration?" · "+lengthOf(s.duration):""));
     }
   } else if(kind==="years") {
@@ -318,17 +300,29 @@ function renderPanel() {
     goto("Verificação da biblioteca","audit");
     add("Diagnóstico do Xbox",()=>{closePanel();post("diagnostics");});
     for(const g of problems)add(displayTitle(g.name),()=>showPanel("report",g),entryFor(g).issue||"Falha ao abrir",cover(g));
+  } else if(kind==="outcome") {
+    const {game,request}=data;
+    title(request.doctor?"Teste do Bloom Doctor":"De volta ao Bloom",game.name);
+    text(request.doctor?"O jogo funcionou no teste?":"Você conseguiu jogar?");
+    text(request.doctor?"Este teste não entra no histórico de partidas.":"Só confirme se jogou. O tempo fora do Bloom é uma estimativa.");
+    add(request.doctor?"Funcionou":"Sim, joguei",()=>recordResult(data,"Funciona"));
+    for(const issue of ["Tela preta","Controle","Lentidão","Fecha sozinho"])
+      add(issue,()=>recordResult(data,issue));
+    add("Sem confirmação",popPanel);
+    foot.textContent="A  Registrar resultado       B  Sair sem confirmar";
   } else if(kind==="report") {
     const g=data,r=entryFor(g);
-    title("Bloom Doctor",displayTitle(g.name));
+    title("Bloom Doctor",g.name);
     if(g.cover || g.square)hero(cover(g));
     text(g.system+" · "+(g.core||"Emulador"));
-    if(r.checked)text(stamp(r.checked)+" · "+(r.failure||"Chamada aceita pelo Xbox"));
+    if(r.checked)text(stamp(r.checked)+" · "+(resultLabels[r.outcome] || "Registro anterior"));
+    if(r.failure)text(r.failure);
+    if(r.testedAt)text(stamp(r.testedAt)+" · "+r.tested);
     text(r.issue==="Controle"?"Compare o direcional e o analógico no emulador. Confira o remapeamento da porta 1.":r.issue==="Tela preta"?"Abra o mesmo arquivo direto no emulador e confira o núcleo e a BIOS.":g.controls||"Registre como o jogo funcionou neste console.");
     cycle("Meu teste",["Sem teste","Funciona","Controle","Tela preta","Lentidão","Fecha sozinho"],r.issue||r.tested||"Sem teste",v=>{
-      updateRecord(g,{tested:v,issue:["Sem teste","Funciona"].includes(v)?null:v});
+      updateRecord(g,{tested:v,testedAt:Date.now(),issue:["Sem teste","Funciona"].includes(v)?null:v});
     });
-    add("Testar de novo",()=>launchGame(g),saveNotice());
+    add("Testar de novo",()=>launchGame(g,true),saveNotice());
     add("Controles e detalhes",()=>showPanel("details",g));
     add("Voltar",popPanel);
   } else if(kind==="audit") {
@@ -443,11 +437,11 @@ function doctorRecord(previous,failure,time) {
 }
 function medals(book) {
   const games=Object.values(book);
-  const played=games.filter(g=>g.launches).length;
+  const played=games.filter(g=>g.confirmed).length;
   return [
-    {name:"Primeiros passos",count:played,target:1,unit:"jogo aberto"},
+    {name:"Primeiros passos",count:played,target:1,unit:"jogo jogado"},
     {name:"Créditos finais",count:games.filter(g=>g.stage==="Zerado").length,target:1,unit:"zerado"},
-    {name:"Explorador",count:played,target:10,unit:"jogos abertos"},
+    {name:"Explorador",count:played,target:10,unit:"jogos jogados"},
     {name:"Crítico",count:games.filter(g=>g.rating>0).length,target:5,unit:"avaliações"},
     {name:"Veterano",count:games.filter(g=>g.stage==="Zerado").length,target:10,unit:"zerados"}
   ];
@@ -458,9 +452,9 @@ function suggest(library,book,stars) {
   const title=g=>fold(displayTitle(g.name));
   for(const g of library){
     const r=book[g.key]||{},genre=genreOf(g);
-    if(r.launches||r.stage==="Zerado")seen.add(title(g));
-    if(genre!=="Outros" && (favoritesSet.has(g)||r.rating>=4||r.launches))
-      genres.set(genre,(genres.get(genre)||0)+(favoritesSet.has(g)?4:0)+(r.rating||0)+Math.min(3,r.launches||0));
+    if(r.confirmed||r.launches||r.stage==="Zerado")seen.add(title(g));
+    if(genre!=="Outros" && (favoritesSet.has(g)||r.rating>=4||r.confirmed||r.launches))
+      genres.set(genre,(genres.get(genre)||0)+(favoritesSet.has(g)?4:0)+(r.rating||0)+Math.min(3,r.confirmed||r.launches||0));
   }
   for(const g of library){
     const r=book[g.key]||{};

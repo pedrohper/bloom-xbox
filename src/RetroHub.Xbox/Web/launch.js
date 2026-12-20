@@ -1,0 +1,124 @@
+"use strict";
+
+// The native launcher can acknowledge a request before or after activation.
+// Only the player's answer establishes that the game actually ran.
+let pendingLaunch = null;
+const resultLabels = {
+  attempt:"Tentativa de abertura", accepted:"Chamada aceita pelo Xbox",
+  returned:"Retorno sem confirmação", confirmed:"Partida confirmada",
+  tested:"Teste registrado", failed:"Falha na abertura"
+};
+
+function partyContext() {
+  return selectedProfile() || trail.some(item => item.kind === "party" || item.kind === "score");
+}
+function saveNotice() {
+  return partyContext() ? "Festa bloqueada para proteger os saves pessoais" : "Saves compartilhados neste Xbox";
+}
+
+function launchGame(game, doctor=false) {
+  if (!playerChosen || !ready || pendingLaunch) return;
+  if (partyContext()) return notify(saveNotice());
+  sound("open");
+  notify(saveNotice());
+  const request = {id:game.id,key:game.key,profile,doctor,start:Date.now(),attempt:crypto.randomUUID()};
+  pendingLaunch = request;
+  recordDispatch(request,"attempt");
+  post("launch", {id:game.id,attempt:request.attempt});
+}
+
+function recordDispatch(request,outcome,failure) {
+  const prior = records[request.key] || {};
+  records[request.key] = {...doctorRecord(prior,failure ?? prior.failure,Date.now()),outcome,
+    attemptedAt:request.start,acceptedAt:request.acceptedAt,returnedAt:request.returnedAt};
+  remember(scoped("records"),records);
+  remember("pending-launch",pendingLaunch);
+  if (trail.at(-1)?.kind === "report") renderPanel();
+}
+
+function abandonLaunch() {
+  pendingLaunch = null;
+  remember("pending-launch",null);
+}
+
+function dispatchResult(data) {
+  const request = pendingLaunch;
+  if (!request || request.profile !== profile || data.attempt !== request.attempt || data.id !== request.id) return;
+  if (data.type === "launchFailed") {
+    pendingLaunch = null;
+    recordDispatch(request,"failed",data.message);
+    notify(data.message);
+    return;
+  }
+  if (data.type === "launched" && !request.acceptedAt) {
+    request.acceptedAt = Date.now();
+    recordDispatch(request,"accepted");
+    notify("Chamada aceita pelo Xbox · Partida ainda não confirmada");
+  }
+  if (data.type === "select") request.returnedAt ??= Date.now();
+  promptOnReturn(request);
+}
+
+function launchActivity(active) {
+  const request = pendingLaunch;
+  if (!request) return;
+  if (!active) {
+    request.awayAt ??= Date.now();
+    remember("pending-launch",request);
+  } else if (request.awayAt) {
+    request.returnedAt ??= Date.now();
+    promptOnReturn(request);
+  }
+}
+
+function promptOnReturn(request) {
+  if (!request.acceptedAt || !request.returnedAt) return;
+  pendingLaunch = null;
+  recordDispatch(request,"returned");
+  const game = all.find(g=>g.key===request.key);
+  if (!game || profile !== request.profile || selectedProfile()) return;
+  notify("");
+  showPanel("outcome",{game,request});
+}
+
+// A fresh launch still asks for a player. A matching callback can recover
+// an acknowledged dispatch after WebView termination, even if IDs changed.
+function recoverLaunch(attempt) {
+  const request = readValue("pending-launch",null);
+  if (!attempt || request?.attempt !== attempt || !request.acceptedAt ||
+      request.profile !== profile || selectedProfile()) return false;
+  const game = all.find(g=>g.key===request.key);
+  if (!game) return false;
+  playerChosen = true;
+  selectGame(game.id);
+  changePage(1);
+  draw();
+  if (request.doctor) showPanel("report",game,1);
+  request.returnedAt = Date.now();
+  promptOnReturn(request);
+  return true;
+}
+
+function recordResult({game,request},result) {
+  const success = result === "Funciona";
+  const played = success && !request.doctor;
+  const prior = entryFor(game);
+  const report = {...prior, tested:result, testedAt:Date.now(), failure:null,
+    issue:success ? null : result, outcome:played ? "confirmed" : "tested"};
+  if (played) {
+    report.confirmed = (prior.confirmed || 0) + 1;
+    const {key,attempt,awayAt,returnedAt} = request;
+    const session = {key,attempt,start:awayAt || request.start};
+    const elapsed = returnedAt - awayAt;
+    if (elapsed > 0 && elapsed < 12*3600000) session.duration = elapsed;
+    sessions = [session,...sessions].slice(0,500);
+    remember(scoped("sessions"), sessions);
+    recent = [game,...recent.filter(g=>g!==game)].slice(0,20);
+    saveKeys("recent",recent);
+    if (page === 0) { shelf = recent; cursor = 0; }
+    draw();
+  }
+  records[game.key] = report;
+  remember(scoped("records"),records);
+  popPanel();
+}

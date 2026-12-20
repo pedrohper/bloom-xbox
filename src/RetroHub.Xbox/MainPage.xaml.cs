@@ -34,6 +34,7 @@ namespace RetroHub.Xbox
         private bool launching;
         private bool diagnosticsOpen;
         private int returnCount;
+        private string returnedAttempt;
         private string browserVersion = "Indisponível";
         private string lastError;
         private string nativeError;
@@ -135,7 +136,7 @@ namespace RetroHub.Xbox
             input.Pressed += OnInput;
         }
 
-        public async void ActivatePage(bool returning)
+        public async void ActivatePage(bool returning, string attempt)
         {
             visible = Window.Current.Visible;
             active = true;
@@ -146,7 +147,10 @@ namespace RetroHub.Xbox
             {
                 returnCount++;
                 CloseDiagnostics();
-                ShowLastGame("De volta ao bloom.");
+                if (pageReady && catalogLoaded)
+                    ShowLastGame("De volta ao bloom.", attempt);
+                else
+                    returnedAttempt = attempt;
             }
             if (started)
                 return;
@@ -318,7 +322,7 @@ namespace RetroHub.Xbox
                 }
 
                 var path = request.AbsolutePath;
-                if (path == "/index.html" || path == "/app.css" || path == "/app.js" || path == "/plus.js" ||
+                if (path == "/index.html" || path == "/app.css" || path == "/app.js" || path == "/plus.js" || path == "/launch.js" ||
                     path == "/party.svg" || path == "/profile.svg" || path == "/fredoka.woff2" || path == "/nunito.woff2")
                 {
                     var contentType = path.EndsWith(".svg", StringComparison.Ordinal) ? "image/svg+xml" :
@@ -460,8 +464,9 @@ namespace RetroHub.Xbox
                 case "launch":
                     if (!catalogLoaded) break;
                     var id = message.GetNamedNumber("id", -1);
-                    if (id >= 0 && id < catalog.Games.Count && id == Math.Truncate(id))
-                        await LaunchAsync(catalog.Games[(int)id]);
+                    if (id >= 0 && id < catalog.Games.Count && id == Math.Truncate(id) &&
+                        Guid.TryParseExact(message.GetNamedString("attempt", ""), "D", out var attempt))
+                        await LaunchAsync(catalog.Games[(int)id], attempt);
                     break;
                 case "last":
                     ShowLastGame();
@@ -493,6 +498,7 @@ namespace RetroHub.Xbox
             Send("catalog", new JsonObject
             {
                 ["systems"] = serializedSystems,
+                ["returnedAttempt"] = JsonValue.CreateStringValue(returnedAttempt ?? ""),
                 ["capacity"] = JsonValue.CreateStringValue(catalog.Capacity),
                 ["artIndex"] = JsonValue.CreateStringValue(catalog.ArtIndex),
                 ["avatarIndex"] = JsonValue.CreateStringValue(catalog.AvatarIndex),
@@ -503,6 +509,7 @@ namespace RetroHub.Xbox
                     catalog.Issue ?? lastError ?? "Nenhum jogo encontrado." :
                     catalog.Issue ?? (returnCount > 0 ? "De volta ao bloom." : ""))
             });
+            returnedAttempt = null;
         }
 
         private int FindLastGame()
@@ -511,50 +518,60 @@ namespace RetroHub.Xbox
             return catalog.Games.FindIndex(game => string.Equals(game.Key, key, StringComparison.OrdinalIgnoreCase));
         }
 
-        private void ShowLastGame(string status = null)
+        private void ShowLastGame(string status = null, string attempt = null)
         {
             var id = FindLastGame();
             Send("select", new JsonObject
             {
                 ["id"] = JsonValue.CreateNumberValue(id),
+                ["attempt"] = JsonValue.CreateStringValue(attempt ?? ""),
                 ["message"] = JsonValue.CreateStringValue(status ?? (id < 0 ? "Último jogo indisponível." : ""))
             });
         }
 
-        private async Task LaunchAsync(Game game)
+        private async Task LaunchAsync(Game game, Guid attempt)
         {
             if (launching || !visible || !active)
+            {
+                LaunchError(game, attempt, "Aguarde o Bloom ficar ativo e tente novamente.");
                 return;
+            }
 
             launching = true;
-            SendStatus("Abrindo " + game.Name + "…");
+            SendStatus("Saves compartilhados neste Xbox · Abrindo " + game.Name + "…");
             var emulator = LaunchLink.UsesXbsx2(game) ? "XBSX2" : "RetroArch";
             settings.TryGetValue(LastGame, out object previous);
             var saved = false;
             var launched = false;
             try
             {
-                var uri = LaunchLink.Create(catalog.Drive, game);
+                var uri = LaunchLink.Create(catalog.Drive, game, attempt);
                 var support = await Launcher.QueryUriSupportAsync(uri, LaunchQuerySupportType.Uri);
                 if (support == LaunchQuerySupportStatus.AppNotInstalled || support == LaunchQuerySupportStatus.NotSupported)
                 {
-                    LaunchError(game, emulator + " indisponível para este protocolo. (" + support + ")");
+                    LaunchError(game, attempt, emulator + " indisponível para este protocolo. (" + support + ")");
                     return;
                 }
                 if (!active || !visible)
+                {
+                    LaunchError(game, attempt, "Abertura interrompida. Tente novamente.");
                     return;
+                }
 
                 settings[LastGame] = game.Key;
                 saved = true;
                 launched = await Launcher.LaunchUriAsync(uri);
                 if (!launched)
-                    LaunchError(game, "O Xbox não conseguiu chamar o " + emulator + ". (LaunchUriAsync: false)");
+                    LaunchError(game, attempt, "O Xbox não conseguiu chamar o " + emulator + ". (LaunchUriAsync: false)");
                 else
-                    Send("launched", new JsonObject { ["id"] = JsonValue.CreateNumberValue(catalog.Games.IndexOf(game)) });
+                    Send("launched", new JsonObject {
+                        ["id"] = JsonValue.CreateNumberValue(catalog.Games.IndexOf(game)),
+                        ["attempt"] = JsonValue.CreateStringValue(attempt.ToString())
+                    });
             }
             catch (Exception error)
             {
-                LaunchError(game, UsbCatalog.Describe("Falha ao chamar o " + emulator, error));
+                LaunchError(game, attempt, UsbCatalog.Describe("Falha ao chamar o " + emulator, error));
             }
             finally
             {
@@ -569,9 +586,10 @@ namespace RetroHub.Xbox
             }
         }
 
-        private void LaunchError(Game game, string message)
+        private void LaunchError(Game game, Guid attempt, string message)
         {
             Send("launchFailed", new JsonObject {
+                ["attempt"] = JsonValue.CreateStringValue(attempt.ToString()),
                 ["id"] = JsonValue.CreateNumberValue(catalog.Games.IndexOf(game)),
                 ["message"] = JsonValue.CreateStringValue(message)
             });

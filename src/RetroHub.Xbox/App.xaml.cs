@@ -20,7 +20,7 @@ namespace RetroHub.Xbox
         protected override void OnActivated(IActivatedEventArgs args)
         {
             if (args is ProtocolActivatedEventArgs protocol && protocol.Uri?.Scheme == "retrohub")
-                ActivateMainPage(true);
+                ActivateMainPage(true, RetroHub.Core.LaunchLink.ReturnedAttempt(protocol.Uri));
             else if (args.Kind == ActivationKind.File)
                 ActivateMainPage(false);
             else
@@ -29,7 +29,7 @@ namespace RetroHub.Xbox
 
         protected override void OnFileActivated(FileActivatedEventArgs args) => ActivateMainPage(false);
 
-        private static void ActivateMainPage(bool returning)
+        private static void ActivateMainPage(bool returning, string attempt = null)
         {
             var window = Window.Current;
             if (!(window.Content is MainPage page))
@@ -38,7 +38,7 @@ namespace RetroHub.Xbox
                 window.Content = page;
             }
             window.Activate();
-            page.ActivatePage(returning);
+            page.ActivatePage(returning, attempt);
         }
     }
 }
