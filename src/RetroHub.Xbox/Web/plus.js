@@ -69,6 +69,8 @@ function closePanel() {
   panel().replaceChildren();
 }
 function showPanel(kind, data, index=0) {
+  // Personal memories stay out of the shared TV session.
+  if (selectedProfile() && ["calendar","day","bests","history","medals","album"].includes(kind)) kind = "party";
   trail.push({kind,data,index});
   pollPanel();
   renderPanel();
@@ -95,7 +97,26 @@ function updateRecord(game, patch) {
 const pickOne = values => values[Math.floor(Math.random()*values.length)];
 const genreOf = g => g.tags[1] || g.genre || "Outros";
 const dateOf = t => new Date(t).toLocaleDateString("pt-BR");
-const lengthOf = ms => Math.round(ms/60000) + " min";
+function lengthOf(ms) {
+  const minutes = Math.round(ms/60000), hours = Math.floor(minutes/60);
+  return hours ? hours + " h" + (minutes%60 ? " " + minutes%60 + " min" : "") : minutes + " min";
+}
+const confirmedSessions = () => sessions.filter(s=>s?.attempt);
+const matches = n => n===0 ? "sem partidas" : n===1 ? "1 partida" : n + " partidas";
+const longDay = t => new Date(t).toLocaleDateString("pt-BR",{day:"numeric",month:"long"});
+const gameByKey = key => all.find(g=>g.key===key);
+// Days move one by one; weeks move vertically and never leave the month.
+function calendarMove(index,count,key) {
+  const next = index + ({left:-1,right:1,up:-7,down:7}[key] || 0);
+  return next>=0 && next<count ? next : index;
+}
+function turnMonth(state,step) {
+  const now = new Date(), from = new Date(state.month ?? now);
+  const target = new Date(from.getFullYear(),from.getMonth()+step,1);
+  if (target > now) return;
+  state.month = target.getTime();
+  state.index = 0;
+}
 function yearSummary(list,year) {
   const yearly = list.filter(s=>new Date(s.start).getFullYear()===year);
   const counts = new Map();
@@ -233,16 +254,16 @@ function renderPanel() {
     } else text(data.controls || "Consulte o mapeamento no menu do emulador.");
     text(data.description||"");add("Voltar",popPanel);
   } else if(kind==="personal") {
-    title("Minha coleção",profile);hero(icon(avatar));text(sessions.filter(s=>s.attempt).length+" partidas confirmadas");
+    title("Minha coleção",profile);hero(icon(avatar));text(matches(confirmedSessions().length)+(confirmedSessions().length===1?" confirmada":confirmedSessions().length?" confirmadas":""));
     for(const stage of ["Quero jogar","Jogando","Zerado"]) {
       const games=all.filter(g=>entryFor(g).stage===stage);
       add(stage,()=>{if(games.length)showPanel("results",games);},String(games.length));
     }
-    goto("Histórico e retrospectiva","history");goto("Máquina do tempo","years");
+    goto("Calendário","calendar");goto("Histórico e retrospectiva","history");goto("Recordes","bests");goto("Máquina do tempo","years");
     if(!partyContext())add("Álbum de memórias",()=>showPanel("album",saved.flatMap(s=>s.history.filter(h=>h.thumb).map(h=>({...h,name:s.game.name})))));
     goto("Medalhas Bloom","medals");goto("Para você","recommend");
   } else if(kind==="medals"){
-    const badges=medals(records);
+    const badges=medals(records,confirmedSessions());
     title("Medalhas Bloom",profile);
     hero(icon(avatar));text(badges.filter(b=>b.count>=b.target).length+" de "+badges.length+" medalhas locais");
     text("Baseadas nas partidas confirmadas e nas suas marcações, independentes do RetroAchievements.");
@@ -265,6 +286,48 @@ function renderPanel() {
     for(const s of confirmed.filter(s=>new Date(s.start).getFullYear()===year)) {
       const g=map.get(s.key);if(g)gameRow(g,stamp(s.start)+(s.duration?" · "+lengthOf(s.duration):""));
     }
+  } else if(kind==="calendar") {
+    const now=new Date(), shown=new Date(state.month ?? now);
+    const month=memories.month(confirmedSessions(),shown.getFullYear(),shown.getMonth());
+    const current=shown.getFullYear()===now.getFullYear() && shown.getMonth()===now.getMonth();
+    if(state.month===undefined){state.month=shown.getTime();state.index=current?now.getDate()-1:0;}
+    title(shown.toLocaleDateString("pt-BR",{month:"long",year:"numeric"}),"LB / RB muda o mês");
+    foot.textContent="Setas  Escolher dia       A  Ver partidas       B  Voltar";
+    size=31;width=7;
+    list.style.setProperty("--lead",month.lead+1);
+    for(const day of ["D","S","T","Q","Q","S","S"]){const name=label("b",day);name.setAttribute("aria-hidden","true");list.append(name);}
+    const best=gameByKey(month.top);
+    if(best && (best.cover||best.square))hero(cover(best));
+    if(month.total){
+      text(matches(month.total)+" · "+(month.distinct===1?"1 jogo":month.distinct+" jogos"));
+      text((month.played===1?"1 dia":month.played+" dias")+" com partida"+(month.duration?" · tempo estimado de "+lengthOf(month.duration):""));
+      text("Mais jogado · "+(best?displayTitle(best.name):"Jogo fora do SSD"));
+    } else text("Nenhuma partida confirmada neste mês.");
+    month.days.forEach((d,i)=>{
+      const count=d.list.length;
+      actions.push({name:String(i+1),sub:count?count+"×":"",played:count>0,today:current&&i+1===now.getDate(),
+        label:longDay(d.day)+", "+matches(count)+(d.duration?", "+lengthOf(d.duration):""),
+        action:()=>count?showPanel("day",d):notify("Nenhuma partida confirmada neste dia.")});
+    });
+  } else if(kind==="day") {
+    title(longDay(data.day),profile);
+    const best=gameByKey(data.list[0].key);
+    if(best && (best.cover||best.square))hero(cover(best));
+    text(matches(data.list.length)+(data.duration?" · tempo estimado de "+lengthOf(data.duration):""));
+    for(const s of data.list){
+      const g=gameByKey(s.key);
+      const note=new Date(s.start).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})+(s.duration?" · "+lengthOf(s.duration):"");
+      if(g)gameRow(g,note);
+      else add("Jogo fora do SSD",()=>notify("Este jogo não está no SSD conectado."),note);
+    }
+  } else if(kind==="bests") {
+    const best=memories.bests(confirmedSessions());
+    const nameFor=key=>{const g=gameByKey(key);return g?displayTitle(g.name):"Jogo fora do SSD";};
+    title("Recordes",profile);hero(icon(avatar));
+    text("Contam só partidas confirmadas. O tempo é o período fora do Bloom.");
+    if(best.longest)add("Maior sessão",()=>showPanel("calendar"),lengthOf(best.longest.duration)+" · "+nameFor(best.longest.key));
+    if(best.busiest)add("Dia mais jogado",()=>showPanel("calendar"),longDay(best.busiest.day)+" · "+(best.busiest.duration?lengthOf(best.busiest.duration):matches(best.busiest.count)));
+    if(best.days){add("Dias seguidos",()=>showPanel("medals"),String(best.streak));add("Dias com partida",()=>showPanel("calendar"),String(best.days));}
   } else if(kind==="years") {
     title("Máquina do tempo","Jogos com ano conhecido");
     const years=new Map();
@@ -368,12 +431,14 @@ function renderPanel() {
   for(const [i,a] of actions.slice(start,start+size).entries()){
     const item=label("div","");item.className="plus-item";
     item.setAttribute("role","button");
-    if(a.game)item.setAttribute("aria-label",gameLabel(a.game));
+    if(a.game || a.label)item.setAttribute("aria-label",a.label || gameLabel(a.game));
+    if(a.played)item.classList.add("played");
+    if(a.today)item.classList.add("today");
     if(a.art){const img=artwork(a.art);img.onerror=()=>img.remove();item.append(img);}
     item.append(label("strong",a.name));if(a.sub)item.append(label("small",a.sub));
     item.classList.toggle("focused",start+i===state.index);list.append(item);
   }
-  if(actions.length>size)foot.textContent="LT / RT  Página     "+(state.index+1)+" / "+actions.length+"     "+foot.textContent;
+  if(actions.length>size && kind!=="calendar")foot.textContent="LT / RT  Página     "+(state.index+1)+" / "+actions.length+"     "+foot.textContent;
 }
 function panelInput(key) {
   const s=trail.at(-1);
@@ -402,6 +467,11 @@ function panelInput(key) {
   if(s.kind==="history" && (key==="lb"||key==="rb")){
     s.year=Math.min(new Date().getFullYear(),(s.year??new Date().getFullYear())+(key==="lb"?-1:1));s.index=0;
   }
+  if(s.kind==="calendar" && (key==="lb"||key==="rb")){
+    turnMonth(s,key==="lb"?-1:1);
+    sound("tab");
+    return renderPanel();
+  }
   const item=s.actions[s.index];
   if (key==="view" && item?.game) return openCard(item.game);
   if(item && (key==="a" || (item.action.length && ["left","right"].includes(key)))) {
@@ -411,7 +481,8 @@ function panelInput(key) {
     return;
   }
   if(s.actions.length && ["lt","rt"].includes(key))s.index=Math.max(0,Math.min(s.actions.length-1,s.index+(key==="lt"?-s.size:s.size)));
-  else s.index=gridMove(s.index,s.actions.length,s.width,key);
+  else s.index=s.kind==="calendar" ? calendarMove(s.index,s.actions.length,key) :
+    gridMove(s.index,s.actions.length,s.width,key);
   if(s.index!==previous)sound("move");
   renderPanel();
 }
@@ -450,7 +521,7 @@ function resetIdle() {
 function doctorRecord(previous,failure,time) {
   return {...previous,failure,checked:time};
 }
-function medals(book) {
+function medals(book,list=[]) {
   const games=Object.values(book);
   const played=games.filter(g=>g.confirmed).length;
   return [
@@ -458,7 +529,8 @@ function medals(book) {
     {name:"Créditos finais",count:games.filter(g=>g.stage==="Zerado").length,target:1,unit:"zerado"},
     {name:"Explorador",count:played,target:10,unit:"jogos jogados"},
     {name:"Crítico",count:games.filter(g=>g.rating>0).length,target:5,unit:"avaliações"},
-    {name:"Veterano",count:games.filter(g=>g.stage==="Zerado").length,target:10,unit:"zerados"}
+    {name:"Veterano",count:games.filter(g=>g.stage==="Zerado").length,target:10,unit:"zerados"},
+    ...memories.badges(list)
   ];
 }
 function suggest(library,book,stars) {

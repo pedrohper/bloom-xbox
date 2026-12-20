@@ -662,3 +662,66 @@ test("a missing track warns only its listener and switching profiles clears acti
   await send({type:"musicUnavailable",track:"ssd"});
   assert.doesNotMatch(await page.locator("#status").innerText(),/music.wav/);
 });
+
+const remembered = async (t, profile, sessions) => {
+  const started = await start(t);
+  const {page,send} = started;
+  await page.clock.setFixedTime(new Date(2026,11,20,15));
+  await page.evaluate(([name,list])=>localStorage.setItem(name==="Pedro"?"sessions":name+":sessions",JSON.stringify(list)),[profile,sessions]);
+  await page.reload();
+  await send({type:"catalog",systems,message:""});
+  return started;
+};
+const local = (...date) => new Date(...date).getTime();
+const open = (page,kind) => page.evaluate(k=>showPanel(k),kind);
+
+test("calendar moves by day and month and opens only the chosen day of this profile", async t => {
+  const {page,press} = await remembered(t,"Ronaldo",[
+    {key:"s|b",attempt:"1",start:local(2026,11,13,20),duration:25*60000},
+    {key:"s|a",attempt:"2",start:local(2026,10,30,20),duration:70*60000},
+    {key:"s|a",start:local(2026,11,13,21),duration:60000}
+  ]);
+  const focused = () => page.locator("#plus .focused").getAttribute("aria-label");
+  await press("right","a");
+  await open(page,"calendar");
+  assert.match(await page.locator("#panel-title").innerText(),/dezembro de 2026/i);
+  assert.equal(await page.locator("#plus .plus-item").count(),31);
+  assert.match(await focused(),/^20 de dezembro.*sem partidas/);
+  await press("up");
+  assert.match(await focused(),/^13 de dezembro.*1 partida.*25 min/);
+  await press("a");
+  assert.match(await page.locator("#plus").innerText(),/Teste \(Europe\)/);
+  assert.doesNotMatch(await page.locator("#plus .plus-list").innerText(),/Teste \(USA\)/);
+  await press("b","lb");
+  assert.match(await page.locator("#panel-title").innerText(),/novembro de 2026/i);
+  assert.match(await page.locator("#plus .plus-side").innerText(),/1 h 10 min/);
+  await press("rb","rb");
+  assert.match(await page.locator("#panel-title").innerText(),/dezembro de 2026/i);
+  const box = await page.locator("#plus .plus-list").evaluate(e=>e.scrollHeight<=e.clientHeight+1&&e.scrollWidth<=e.clientWidth+1);
+  assert.equal(box,true);
+});
+
+test("another profile and the party never see personal memories", async t => {
+  const {page,press} = await remembered(t,"Ronaldo",[{key:"s|b",attempt:"1",start:local(2026,11,13,20),duration:60000}]);
+  await press("a");
+  await open(page,"calendar");
+  assert.match(await page.locator("#plus .plus-side").innerText(),/Nenhuma partida/);
+  await page.evaluate(()=>switchProfile("Festa"));
+  for (const kind of ["calendar","bests","history","medals"]) {
+    await open(page,kind);
+    assert.equal(await page.locator("#plus").getAttribute("data-view"),"party",kind);
+  }
+});
+
+test("records show the longest session and ignore games missing from the SSD", async t => {
+  const {page,press} = await remembered(t,"Pedro",[
+    {key:"s|b",attempt:"1",start:local(2026,11,13,20),duration:25*60000},
+    {key:"sumiu",attempt:"2",start:local(2026,11,14,20),duration:90*60000}
+  ]);
+  await press("a");
+  await open(page,"bests");
+  const content = await page.locator("#plus").innerText();
+  assert.match(content,/Maior sessão[\s\S]*1 h 30 min/);
+  assert.match(content,/Jogo fora do SSD/);
+  assert.match(content,/Dias seguidos[\s\S]*2/);
+});

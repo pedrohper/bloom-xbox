@@ -231,6 +231,14 @@ main.filtered{grid-template-columns:1fr;padding-inline:13vw}
 #plus>p{justify-content:flex-end;font-size:1.45vw;color:var(--soft)}
 #plus[data-view="keyboard"] .plus-list{display:grid;align-content:center;grid-template-columns:repeat(6,1fr);gap:1vw}
 #plus[data-view="keyboard"] .plus-item{justify-content:center}
+#plus[data-view="calendar"] .plus-list{display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:4vh;grid-auto-rows:9vh;align-content:center;gap:1vh .7vw}
+#plus[data-view="calendar"] .plus-list b{text-align:center;color:var(--soft);font-size:1.35vw}
+#plus[data-view="calendar"] .plus-item{height:auto;padding:0 .7vw;justify-content:space-between;gap:.3vw}
+#plus[data-view="calendar"] .plus-list b+.plus-item{grid-column-start:var(--lead)}
+#plus[data-view="calendar"] .played{box-shadow:inset 0 -.55vh 0 var(--tint)}
+#plus[data-view="calendar"] .today strong{text-decoration:underline;text-underline-offset:.5vh}
+#plus[data-view="calendar"] .plus-item small{max-width:none}
+#plus[data-view="calendar"] h2:first-letter{text-transform:uppercase}
 #plus[data-view="party"] img{image-rendering:pixelated}
 #plus[data-view="score"] .plus-side p{display:block;max-width:100%;white-space:nowrap;text-overflow:ellipsis}
 #plus[data-view="score"] .plus-side p:first-child{color:var(--tint);font-size:1.85vw;font-weight:850}

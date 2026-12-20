@@ -3,6 +3,8 @@
 // The native launcher can acknowledge a request before or after activation.
 // Only the player's answer establishes that the game actually ran.
 let pendingLaunch = null;
+// About 120 bytes each, so years of play fit beside the other profiles.
+const maxSessions = 3000;
 const resultLabels = {
   attempt:"Tentativa de abertura", accepted:"Chamada aceita pelo Xbox",
   returned:"Retorno sem confirmação", confirmed:"Partida confirmada",
@@ -111,7 +113,7 @@ function recordResult({game,request},result) {
     const session = {key,attempt,start:awayAt || request.start};
     const elapsed = returnedAt - awayAt;
     if (elapsed > 0 && elapsed < 12*3600000) session.duration = elapsed;
-    sessions = [session,...sessions].slice(0,500);
+    sessions = [session,...sessions].slice(0,maxSessions);
     remember(scoped("sessions"), sessions);
     recent = [game,...recent.filter(g=>g!==game)].slice(0,20);
     saveKeys("recent",recent);
