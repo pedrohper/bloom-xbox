@@ -44,27 +44,80 @@ namespace RetroHub.Xbox
 
         private readonly Dictionary<string, StorageFile> soundPack = new Dictionary<string, StorageFile>();
 
+        private readonly HashSet<string> missingCues = new HashSet<string>();
+        private StorageFile usbTrack;
         private MediaPlayer music;
-        private bool musicEnabled;
-        private async Task LoadSoundPackAsync()
+        private string musicTrack = "";
+        private bool effectsEnabled;
+
+        private void StopEffects()
         {
+            effectsEnabled = false;
             foreach (var player in cues.Values) player.Dispose();
             cues.Clear();
+        }
+
+        private void StopAudio()
+        {
+            StopEffects();
             music?.Dispose();
             music = null;
+            musicTrack = "";
+        }
+
+        private void ClearAudio()
+        {
+            StopAudio();
             soundPack.Clear();
-            if (catalog.Avatars == null) return;
+            missingCues.Clear();
+            usbTrack = null;
+        }
+
+        private void MusicUnavailable(MediaPlayer failed)
+        {
+            if (failed != music || musicTrack == "") return;
+            music?.Dispose();
+            music = null;
+            Send("musicUnavailable", new JsonObject { ["track"] = JsonValue.CreateStringValue(musicTrack) });
+        }
+
+        private void ConfigureAudio(string track, bool effects, bool reset)
+        {
+            if (reset || !active || !visible) StopAudio();
+            if (!active || !visible) return;
+            if (!effects) StopEffects();
+            effectsEnabled = effects;
+            if (musicTrack == track) return;
+            music?.Dispose();
+            music = null;
+            musicTrack = track;
+            if (track != "dia" && track != "noite" && track != "ssd") return;
+            if (track == "ssd" && usbTrack == null)
+            {
+                MusicUnavailable(null);
+                return;
+            }
             try
             {
-                var track = await catalog.Avatars.TryGetItemAsync("music.wav") as StorageFile;
-                if (track != null)
+                music = new MediaPlayer { AutoPlay = false, Volume = 0.18, IsLoopingEnabled = true };
+                music.CommandManager.IsEnabled = false;
+                var dispatcher = Dispatcher;
+                music.MediaFailed += (failed, args) =>
                 {
-                    music = new MediaPlayer { AutoPlay = false, Volume = 0.18, IsLoopingEnabled = true };
-                    music.CommandManager.IsEnabled = false;
-                    music.Source = MediaSource.CreateFromStorageFile(track);
-                }
+                    _ = dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => MusicUnavailable(failed));
+                };
+                music.Source = track == "ssd" ? MediaSource.CreateFromStorageFile(usbTrack) :
+                    MediaSource.CreateFromUri(new Uri("ms-appx:///Web/audio/" + track + ".mp3"));
+                music.Play();
             }
-            catch (Exception) { music = null; }
+            catch (Exception) { MusicUnavailable(music); }
+        }
+
+        private async Task LoadSoundPackAsync()
+        {
+            if (catalog.Avatars == null) return;
+            try { usbTrack = await catalog.Avatars.TryGetItemAsync("music.wav") as StorageFile; }
+            catch (Exception) { /* The packaged tracks remain available. */ }
             foreach (var name in new[] { "album", "settings", "controls", "user" })
             {
                 try
@@ -79,7 +132,7 @@ namespace RetroHub.Xbox
         private void PlayCue(string name)
         {
             var fallback = SoundCues.Bundled(name);
-            if (!active || !visible || fallback == null) return;
+            if (!effectsEnabled || !active || !visible || fallback == null) return;
 
             cues.TryGetValue(name, out var player);
             try
@@ -89,14 +142,16 @@ namespace RetroHub.Xbox
                     player = new MediaPlayer { AutoPlay = false, Volume = 0.65 };
                     cues.Add(name, player);
                     player.CommandManager.IsEnabled = false;
-                    if (soundPack.TryGetValue(name, out var file))
+                    if (name != fallback && !missingCues.Contains(name))
                     {
                         var dispatcher = Dispatcher;
                         player.MediaFailed += (failed, args) =>
                         {
                             _ = dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => RetryBundledCue(name, failed));
                         };
-                        player.Source = MediaSource.CreateFromStorageFile(file);
+                        player.Source = soundPack.TryGetValue(name, out var file)
+                            ? MediaSource.CreateFromStorageFile(file)
+                            : MediaSource.CreateFromUri(new Uri("ms-appx:///Web/audio/switch-" + name + ".wav"));
                     }
                     else
                         player.Source = MediaSource.CreateFromUri(new Uri("ms-appx:///Web/" + fallback + ".wav"));
@@ -118,7 +173,9 @@ namespace RetroHub.Xbox
             if (!cues.TryGetValue(name, out var current) || current != failed) return;
             cues.Remove(name);
             failed.Dispose();
-            if (soundPack.Remove(name)) PlayCue(name);
+            // SSD overrides the optional private package. The original WAV is always last.
+            if (soundPack.Remove(name) || (name != SoundCues.Bundled(name) && missingCues.Add(name)))
+                PlayCue(name);
         }
 
         public MainPage()
@@ -168,13 +225,10 @@ namespace RetroHub.Xbox
         private void UpdateInput()
         {
             input.SetActive(visible && active);
-            if (visible && active && musicEnabled) music?.Play();
-            else music?.Pause();
+            if (!visible || !active) StopAudio();
             Send("active", new JsonObject { ["active"] = JsonValue.CreateBooleanValue(visible && active) });
             if (visible && active)
                 InputAnchor.Focus(FocusState.Programmatic);
-            else
-                foreach (var cue in cues.Values) cue.Pause();
         }
 
         private void OnKeyDown(CoreWindow sender, KeyEventArgs args)
@@ -226,7 +280,11 @@ namespace RetroHub.Xbox
                 core.Settings.AreDevToolsEnabled = false;
                 core.Settings.AreHostObjectsAllowed = false;
                 core.Settings.IsStatusBarEnabled = false;
-                core.NavigationStarting += (sender, args) => args.Cancel = args.Uri != Home;
+                core.NavigationStarting += (sender, args) =>
+                {
+                    args.Cancel = args.Uri != Home;
+                    if (!args.Cancel) StopAudio();
+                };
                 core.FrameNavigationStarting += (sender, args) => args.Cancel = true;
                 core.NewWindowRequested += (sender, args) => args.Handled = true;
                 core.NavigationCompleted += (sender, args) =>
@@ -240,6 +298,7 @@ namespace RetroHub.Xbox
                     lastError = "WebView2: " + kind;
                     if (kind == CoreWebView2ProcessFailedKind.RenderProcessExited && !rendererRetried)
                     {
+                        StopAudio();
                         rendererRetried = true;
                         pageReady = false;
                         core.Reload();
@@ -268,10 +327,26 @@ namespace RetroHub.Xbox
             }
         }
 
+        private CoverIndex localCovers;
+
+        private static async Task<CoverIndex> LoadLocalCoversAsync()
+        {
+            try
+            {
+                var web = await Package.Current.InstalledLocation.GetFolderAsync("Web");
+                var file = await web.TryGetItemAsync("covers.tsv") as StorageFile;
+                if (file != null && (await file.GetBasicPropertiesAsync()).Size <= 2097152)
+                    return CoverIndex.Read(await FileIO.ReadTextAsync(file));
+            }
+            catch (Exception) { /* An optional pack must never prevent loading games. */ }
+            return CoverIndex.Read("");
+        }
+
         private async Task LoadCatalogAsync()
         {
             try
             {
+                ClearAudio();
                 await catalog.LoadAsync();
                 await LoadSoundPackAsync();
                 lastError = catalog.Issue ?? lastError;
@@ -281,6 +356,7 @@ namespace RetroHub.Xbox
                 lastError = UsbCatalog.Describe("Falha ao acessar unidades USB", error);
             }
 
+            if (localCovers == null) localCovers = await LoadLocalCoversAsync();
             var systems = new JsonArray();
             var grouped = catalog.Games.Select((game, id) => new { game, id }).ToLookup(item => item.game.System);
             foreach (var system in catalog.Systems)
@@ -297,7 +373,8 @@ namespace RetroHub.Xbox
                         ["description"] = JsonValue.CreateStringValue(item.game.Description),
                         ["developer"] = JsonValue.CreateStringValue(item.game.Developer),
                         ["core"] = JsonValue.CreateStringValue(item.game.System.Core.Replace("_libretro.dll", "").Replace(".dll", "")),
-                        ["cover"] = JsonValue.CreateBooleanValue(item.game.CoverPath != null)
+                        ["cover"] = JsonValue.CreateBooleanValue(item.game.CoverPath != null ||
+                            localCovers.Find(system.Name, item.game.RomPath) != null)
                     };
                     games.Add(game);
                 }
@@ -375,12 +452,25 @@ namespace RetroHub.Xbox
                     id < catalog.Games.Count)
                 {
                     var game = catalog.Games[id];
+                    var fallback = localCovers?.Find(game.System.Name, game.RomPath);
+                    const string headers = "\r\nX-Content-Type-Options: nosniff\r\nCache-Control: private, max-age=300";
                     if (game.CoverPath != null)
                     {
-                        var stream = await catalog.ReadCoverAsync(game);
-                        args.Response = sender.Environment.CreateWebResourceResponse(stream, 200, "OK",
-                            "Content-Type: " + LibraryPaths.CoverContentType(game.CoverPath) +
-                            "\r\nX-Content-Type-Options: nosniff\r\nCache-Control: private, max-age=300");
+                        try
+                        {
+                            var stream = await catalog.ReadCoverAsync(game);
+                            args.Response = sender.Environment.CreateWebResourceResponse(stream, 200, "OK",
+                                "Content-Type: " + LibraryPaths.CoverContentType(game.CoverPath) + headers);
+                            return;
+                        }
+                        catch (Exception) when (fallback != null) { /* Missing or unreadable USB thumbnail. */ }
+                    }
+                    if (fallback != null)
+                    {
+                        var file = await StorageFile.GetFileFromApplicationUriAsync(
+                            new Uri("ms-appx:///Web/covers/" + fallback + ".webp"));
+                        args.Response = sender.Environment.CreateWebResourceResponse(await file.OpenReadAsync(),
+                            200, "OK", "Content-Type: image/webp" + headers);
                         return;
                     }
                 }
@@ -447,9 +537,9 @@ namespace RetroHub.Xbox
                     await PollPartyAsync();
                     break;
                 case "ambient":
-                    musicEnabled = message.GetNamedBoolean("enabled", false);
-                    if (musicEnabled && visible && active) music?.Play();
-                    else music?.Pause();
+                    if (catalogLoaded)
+                        ConfigureAudio(message.GetNamedBoolean("enabled", false) ? message.GetNamedString("track", "ssd") : "",
+                            message.GetNamedBoolean("effects", true), message.GetNamedBoolean("reset", false));
                     break;
                 case "sound":
                     PlayCue(message.GetNamedString("name", ""));
@@ -612,6 +702,7 @@ namespace RetroHub.Xbox
 
         private void ShowNativeError(string message, string code)
         {
+            StopAudio();
             nativeError = message + " (" + code + ")";
             NativeStatus.Text = nativeError;
             NativeScreen.Visibility = Visibility.Visible;

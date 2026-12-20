@@ -68,16 +68,25 @@ const preferences = document.querySelector("#preferences");
 const rows = Array.from(preferences.querySelectorAll("li"));
 const root = document.documentElement;
 let row = 0, ready = false, statusTimer, catalogVersion = 0;
-const prefs = { theme: "dark", sound: true, motion: !matchMedia("(prefers-reduced-motion: reduce)").matches };
-try {
-  const saved = JSON.parse(localStorage.getItem(scoped("bloom-settings")));
-  if (saved?.theme === "light") prefs.theme = "light";
-  for (const key of ["sound", "motion"]) if (typeof saved?.[key] === "boolean") prefs[key] = saved[key];
-} catch { /* Defaults remain available when storage is disabled. */ }
+let playerChosen = false, windowActive = true;
+const themes = {auto:"Automático", light:"Claro", dark:"Escuro"};
+function readPrefs() {
+  const saved = playerChosen ? readValue(scoped("bloom-settings"), {}) : {};
+  return {
+    theme: Object.keys(themes).includes(saved.theme) ? saved.theme : "auto",
+    sound: typeof saved.sound === "boolean" ? saved.sound : true,
+    motion: typeof saved.motion === "boolean" ? saved.motion : !matchMedia("(prefers-reduced-motion: reduce)").matches
+  };
+}
+let prefs = readPrefs();
+function isDaytime() {
+  const hour = new Date().getHours();
+  return hour >= 7 && hour < 21;
+}
 function applyPrefs() {
-  root.dataset.theme = prefs.theme;
+  root.dataset.theme = prefs.theme === "auto" ? (isDaytime() ? "light" : "dark") : prefs.theme;
   root.dataset.motion = prefs.motion ? "on" : "off";
-  rows[0].lastElementChild.textContent = prefs.theme === "dark" ? "Escuro" : "Claro";
+  rows[0].lastElementChild.textContent = themes[prefs.theme];
   rows[1].lastElementChild.textContent = prefs.sound ? "Ativados" : "Desativados";
   rows[2].lastElementChild.textContent = prefs.motion ? "Ativadas" : "Reduzidas";
   rows.forEach((item, i) => item.classList.toggle("focused", i === row));
@@ -85,7 +94,7 @@ function applyPrefs() {
 applyPrefs();
 let lastMove = -Infinity;
 function sound(name) {
-  if (!prefs.sound) return;
+  if (!playerChosen || !windowActive || document.hidden || !prefs.sound) return;
   const now = performance.now();
   if (name === "move" && now - lastMove < 160) return;
   lastMove = now;
@@ -114,8 +123,11 @@ function settingsInput(key) {
     row = (row + (key === "up" ? rows.length - 1 : 1)) % rows.length;
     sound("move");
   } else if (key === "a" || ((key === "left" || key === "right") && row < 3)) {
-    if (row === 0) prefs.theme = prefs.theme === "dark" ? "light" : "dark";
-    if (row === 1) prefs.sound = !prefs.sound;
+    if (row === 0) {
+      const modes = Object.keys(themes);
+      prefs.theme = modes[(modes.indexOf(prefs.theme) + (key === "left" ? -1 : 1) + modes.length) % modes.length];
+    }
+    if (row === 1) { prefs.sound = !prefs.sound; ambient(); }
     if (row === 2) prefs.motion = !prefs.motion;
     sound("open");
     if (row >= 3) {
@@ -267,11 +279,22 @@ const caption = document.querySelector("#caption");
 const tabs = document.querySelectorAll("nav span");
 const action = document.querySelector("#confirm b");
 const clock = document.querySelector("time");
+let daytime = isDaytime();
 function tick() {
+  if (daytime !== isDaytime()) {
+    daytime = isDaytime();
+    applyPrefs();
+    if (ready) ambient();
+  }
   clock.textContent = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
 tick();
 setInterval(tick, 15000);
+function syncActivity() {
+  tick();
+  if (ready) ambient();
+}
+document.addEventListener("visibilitychange", syncActivity);
 
 let page = 0, cursor = 0;
 const positions = [0, 0, 0];
@@ -308,7 +331,6 @@ function resume(id) {
 }
 const dock = document.querySelector("#dock");
 const help = document.querySelector("#help");
-let playerChosen = false;
 let shortcut = -1, returnPage = 0;
 function changePage(index) {
   shortcut = -1;
@@ -898,13 +920,14 @@ bridge.addEventListener("message", ({ data }) => {
       refreshProfile();
       closePanel();
       resume(recent[0]?.id ?? (profile === "Pedro" && readValue("active-profile", null) === null ? data.last : -1));
-      ambient();
-      resetIdle();
       notify(data.message);
       draw();
-      if (!playerChosen && !recoverLaunch(data.returnedAttempt)) {
-        showPanel("welcome", null, profiles.indexOf(profile));
+      if (!playerChosen) {
+        if (recoverLaunch(data.returnedAttempt)) refreshProfile();
+        else showPanel("welcome", null, profiles.indexOf(profile));
       }
+      ambient();
+      resetIdle();
       break;
     case "launchFailed":
     case "launched":
@@ -915,6 +938,8 @@ bridge.addEventListener("message", ({ data }) => {
       receivePartyScreen(data.state);
       break;
     case "active":
+      windowActive = data.active;
+      syncActivity();
       launchActivity(data.active);
       if (data.active) {
         resetIdle();
@@ -922,6 +947,12 @@ bridge.addEventListener("message", ({ data }) => {
         pollPanel();
       }
       else { clearTimeout(idle); clearInterval(slide); }
+      break;
+    case "musicUnavailable":
+      if (requestedTrack && requestedTrack === data.track) {
+        notify(data.track === "ssd" ? "Não foi possível tocar BloomAvatars/music.wav no SSD." :
+          "Faixa indisponível neste pacote do Bloom.");
+      }
       break;
     case "status":
       notify(data.message);

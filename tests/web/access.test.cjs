@@ -557,3 +557,108 @@ test("resuming the Xbox keeps the score but waits for fresh confirmation before 
   await publish(screen());
   assert.match(await panel.innerText(),/Conectado/);
 });
+
+const personalize = ["menu","down","down","down","down","a"];
+const adjust = ["menu","down","down","down","down","down","a","a"];
+const musicRow = ["down","down","down","down","down"];
+const soundtrack = page => page.evaluate(() => {
+  const state = messages.filter(m=>m.type==="ambient").at(-1);
+  return state.enabled ? state.track : "off";
+});
+const theme = page => page.locator("html").getAttribute("data-theme");
+
+test("automatic theme and music follow the console clock at 07:00 and 21:00", async t => {
+  const {page,press,send} = await start(t);
+  await page.clock.install({time:new Date(2026,0,1,6,59,50)});
+  await page.reload();
+  await send({type:"catalog",systems,message:""});
+  await press("a",...personalize,...musicRow);
+  assert.equal(await theme(page),"dark");
+  assert.equal(await soundtrack(page),"off");
+  await press("right");
+  assert.equal(await soundtrack(page),"noite");
+  await page.clock.fastForward(15000);
+  assert.equal(await theme(page),"light");
+  assert.equal(await soundtrack(page),"dia");
+  await page.clock.fastForward(14*3600000);
+  assert.equal(await theme(page),"dark");
+  assert.equal(await soundtrack(page),"noite");
+});
+
+test("manual theme, music and muted effects survive a profile round trip independently", async t => {
+  const {page,press,send} = await start(t);
+  await page.clock.setFixedTime(new Date(2026,0,1,23));
+  await press("a",...adjust);
+  assert.match(await page.locator("#preferences .focused").innerText(),/Automático/);
+  await press("right","down","a","b");
+  assert.equal(await theme(page),"light");
+  await page.evaluate(()=>{messages.length=0;});
+  await press(...personalize,...musicRow,"right","right");
+  assert.equal(await soundtrack(page),"dia");
+  assert.equal(await page.evaluate(()=>messages.some(m=>m.type==="sound")),false);
+  await send({type:"active",active:false});
+  assert.equal(await soundtrack(page),"off");
+  await send({type:"active",active:true});
+  assert.equal(await soundtrack(page),"dia");
+  await press("menu","up","down","a");
+  assert.equal(await theme(page),"dark");
+  assert.equal(await soundtrack(page),"off");
+  await press("up","a");
+  assert.equal(await theme(page),"light");
+  assert.equal(await soundtrack(page),"dia");
+  await press(...personalize,...musicRow,"right");
+  assert.equal(await soundtrack(page),"noite");
+  await press("right");
+  assert.equal(await soundtrack(page),"ssd");
+  await press("right");
+  assert.equal(await soundtrack(page),"off");
+});
+
+test("legacy SSD music and profile style wait for selection even on a fresh WebView", async t => {
+  const {page,press,send} = await start(t);
+  await page.evaluate(()=>{
+    localStorage.setItem("active-profile",JSON.stringify("Ronaldo"));
+    localStorage.setItem("Ronaldo:style",JSON.stringify({music:"Ligada",accent:"Uva"}));
+    localStorage.setItem("Ronaldo:bloom-settings",JSON.stringify({theme:"dark",sound:false}));
+  });
+  await page.reload();
+  await send({type:"catalog",systems,message:""});
+  assert.equal(await soundtrack(page),"off");
+  assert.notEqual(await page.locator("html").getAttribute("data-accent"),"Uva");
+  await press("a");
+  assert.equal(await soundtrack(page),"ssd");
+  assert.equal(await page.locator("html").getAttribute("data-accent"),"Uva");
+  await press(...personalize,...musicRow);
+  assert.match(await page.locator("#plus .focused").innerText(),/SSD/);
+});
+
+test("large text reaches settings and hints, high contrast suppresses wallpaper until reset", async t => {
+  const {page,press} = await start(t);
+  const size = selector => page.locator(selector).first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize));
+  const background = () => page.locator("body").evaluate(e=>getComputedStyle(e).backgroundImage);
+  await press("a",...personalize,"down","right","right","right","right");
+  assert.match(await background(),/wallpaper/);
+  const small = await size("#plus .plus-item small");
+  const hint = await size("#plus>p");
+  const setting = await size("#preferences li");
+  await press("down","right","down","right");
+  assert.equal(await background(),"none");
+  assert.ok(await size("#plus .plus-item small")>small);
+  assert.ok(await size("#plus>p")>hint);
+  assert.ok(await size("#preferences li")>setting);
+  await press("up","left");
+  assert.match(await background(),/wallpaper/);
+  await press("menu","up","down","a");
+  assert.equal(await size("#preferences li"),setting);
+});
+
+test("a missing track warns only its listener and switching profiles clears active audio", async t => {
+  const {page,press,send} = await start(t);
+  await press("a",...personalize,...musicRow,"left");
+  await send({type:"musicUnavailable",track:"ssd"});
+  assert.match(await page.locator("#status").innerText(),/music.wav/);
+  await press("menu","up","down","a");
+  assert.equal(await page.evaluate(()=>messages.filter(m=>m.type==="ambient").at(-1).reset),true);
+  await send({type:"musicUnavailable",track:"ssd"});
+  assert.doesNotMatch(await page.locator("#status").innerText(),/music.wav/);
+});

@@ -35,8 +35,34 @@
     <Compile Include="GamepadInput.cs" />
     <Compile Include="UsbCatalog.cs" />
     <AppxManifest Include="Package.appxmanifest" />
-    <Content Include="Assets\*.png" />
-    <Content Include="Web\*" />
+    <Content Include="Assets\SplashScreen.png" />
+    <Content Include="Assets\SplashScreen.scale-200.png" />
+    <Content Include="Assets\Square150x150Logo.png" />
+    <Content Include="Assets\Square150x150Logo.scale-200.png" />
+    <Content Include="Assets\Square310x310Logo.png" />
+    <Content Include="Assets\Square44x44Logo.png" />
+    <Content Include="Assets\Square44x44Logo.targetsize-256.png" />
+    <Content Include="Assets\Square71x71Logo.png" />
+    <Content Include="Assets\StoreLogo.png" />
+    <Content Include="Assets\Wide310x150Logo.png" />
+    <Content Include="Assets\Wide310x150Logo.scale-200.png" />
+    <Content Include="Web\app.css" />
+    <Content Include="Web\app.js" />
+    <Content Include="Web\back.wav" />
+    <Content Include="Web\fredoka-license.txt" />
+    <Content Include="Web\fredoka.woff2" />
+    <Content Include="Web\index.html" />
+    <Content Include="Web\launch.js" />
+    <Content Include="Web\move.wav" />
+    <Content Include="Web\nunito-license.txt" />
+    <Content Include="Web\nunito.woff2" />
+    <Content Include="Web\open.wav" />
+    <Content Include="Web\party.svg" />
+    <Content Include="Web\plus.js" />
+    <Content Include="Web\profile.svg" />
+    <Content Include="Web\score.js" />
+    <Content Include="Web\star.wav" />
+    <Content Include="Web\tab.wav" />
     <EmbeddedResource Include="Properties\Default.rd.xml" />
   </ItemGroup>
   <ItemGroup>
@@ -44,5 +70,6 @@
     <PackageReference Include="Microsoft.UI.Xaml" Version="2.8.7" />
     <ProjectReference Include="..\RetroHub.Core\RetroHub.Core.csproj" />
   </ItemGroup>
+  <Import Project="$(BloomMediaProps)" Condition="'$(BloomMediaProps)' != ''" />
   <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets" />
 </Project>

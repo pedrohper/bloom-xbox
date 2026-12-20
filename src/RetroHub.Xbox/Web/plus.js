@@ -25,7 +25,10 @@ const selectedProfile = () => profile === "Festa";
 function refreshProfile() {
   records = readValue(scoped("records"), {});
   sessions = readValue(scoped("sessions"), []);
-  styles = readValue(scoped("style"), {});
+  prefs = readPrefs();
+  const savedStyle = playerChosen ? readValue(scoped("style"), {}) : {};
+  styles = typeof savedStyle === "object" && !Array.isArray(savedStyle) ? savedStyle : {};
+  if (styles.music === "Ligada") styles.music = "SSD";
   for (const k of ["accent","background","contrast","size"]) root.dataset[k] = styles[k] || "";
   photo.alt = profile;
   photo.parentElement.title = profile;
@@ -41,14 +44,13 @@ function switchProfile(name) {
   abandonLaunch();
   profile = name;
   remember("active-profile", name);
-  Object.assign(prefs,{theme:"dark",sound:true,motion:!matchMedia("(prefers-reduced-motion: reduce)").matches},readValue(scoped("bloom-settings"),{}));
   const map = new Map(all.map(g=>[g.key,g]));
   const load = k => readKeys(k).map(key=>map.get(key)).filter(Boolean);
   recent = load("recent");
   favorites = load("favorites");
   loadAvatar(hasPack);
   refreshProfile();
-  ambient();
+  ambient(true);
   resetIdle();
   groups[3].games = favorites;
   subset = null;
@@ -164,11 +166,12 @@ function renderPanel() {
     for(const [k,name,opts] of [
       ["accent","Destaque",["Menta","Uva","Oceano","Coral"]],
       ["background","Fundo",["Original","16 bits","Arcade","Noite","Minha foto","Por jogo"]],
-      ["contrast","Contraste",["Padrão","Alto"]],["size","Texto",["Padrão","Grande"]],
+      ["contrast","Contraste",["Padrão","Alto"]],["size","Zoom do texto",["Padrão","Grande"]],
       ["idle","Descanso",["Desligado","2 min","5 min","10 min"]],
-      ["music","Música ambiente",["Desligada","Ligada"]]
+      ["music","Música ambiente",["Desligada","Automática","Easy Lemon","Clair de lune","SSD"]]
     ]) cycle(name,opts,styles[k]||opts[0],v=>{setStyle(k,v);ambient();});
-    text("Para usar sua foto ou música, coloque wallpaper.jpg ou music.wav em BloomAvatars.");
+    text("Automática toca Easy Lemon das 7h às 21h e Clair de lune à noite.");
+    text("No SSD, use wallpaper.jpg ou music.wav em BloomAvatars.");
   } else if (kind==="filter") {
     title("Buscar e sortear","Ajuste com ← →");
     const found=filteredGames(data);
@@ -412,8 +415,20 @@ function panelInput(key) {
   if(s.index!==previous)sound("move");
   renderPanel();
 }
-function ambient() {
-  post("ambient",{enabled:styles.music==="Ligada",wallpaper:styles.background==="Minha foto"});
+let requestedTrack = "";
+function ambient(reset = false) {
+  const playing = playerChosen && windowActive && !document.hidden;
+  let track = "";
+  if (playing) {
+    switch (styles.music) {
+      case "Automática": track = isDaytime() ? "dia" : "noite"; break;
+      case "Easy Lemon": track = "dia"; break;
+      case "Clair de lune": track = "noite"; break;
+      case "SSD": track = "ssd"; break;
+    }
+  }
+  requestedTrack = track;
+  post("ambient",{enabled:!!track, track, effects:playing && prefs.sound, reset});
 }
 function resetIdle() {
   clearTimeout(idle);clearInterval(slide);

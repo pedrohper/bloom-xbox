@@ -289,3 +289,15 @@ body:has(#browse:not([hidden]),#saves:not([hidden]),#plus:not([hidden])) #status
 #dock img{display:block;width:100%;height:100%}
 #player .party-avatar,#plus img[src="/party.svg"]{object-fit:contain;background:var(--panel);border-radius:50%;padding:.55vw}
 #plus[data-view="welcome"] img[src="/party.svg"]{padding:1.75vw;background:var(--canvas)}
+
+/* TV accessibility overrides take precedence over decorative backgrounds. */
+html[data-contrast="Alto"] :is(body,#plus,#browse,#saves){background:var(--canvas)}
+html[data-contrast="Alto"] :is(#browse,#saves):before{display:none}
+html[data-contrast="Alto"] #dock button{color:var(--ink)}
+html[data-contrast="Alto"] .focused{outline-width:.42vw}
+html[data-size="Grande"] :is(#preferences li,#help p,nav span,#systems li){font-size:1.85vw}
+html[data-size="Grande"] :is(.plus-item small,.plus-head small,.plus-side p,#plus>p,#preferences p,
+  #quick-find,#status,#home-actions,#details,#browse>p,#saves>p,#position,#platforms .game-preview small){font-size:1.65vw}
+html[data-size="Grande"] :is(#caption strong,#game-name){font-size:2.55vw}
+html[data-size="Grande"] #preferences>div{width:51vw}
+html[data-size="Grande"] footer{gap:1vw;font-size:1.6vw}
