@@ -5,20 +5,32 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync(new URL('./party.js',import.meta.url),'utf8');
 const html=fs.readFileSync(new URL('./index.html',import.meta.url),'utf8');
-async function page(state,key=''){
+async function page(state,key='',games=[]){
  const node=()=>({textContent:'',value:'',hidden:false,disabled:false,children:[],attrs:{},append(n){this.children.push(n);},replaceChildren(){this.children=[];},setAttribute(k,v){this.attrs[k]=v;}});
  const ids=Object.fromEntries([...html.matchAll(/ id="(\w+)"/g)].map(m=>[m[1],node()]));
- const timers=[],sent=[],store=new Map();let now=0,current=state;
+ const timers=[],sent=[],store=new Map();let now=0,current=state,nextPost;
  vm.runInNewContext(source,{
   document:{hidden:false,getElementById:id=>{assert.ok(ids[id],id);return ids[id];},createElement:node,querySelectorAll:()=>[]},
   location:{hash:key?'#'+key:''},history:{replaceState(){}},crypto,performance:{now:()=>now},
   localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},
   setInterval:(fn,ms)=>timers.push([fn,ms]),
-  fetch:async(path,options)=>{if(options?.body)sent.push({...JSON.parse(options.body),auth:options.headers.Authorization});return {ok:true,json:async()=>structuredClone(path==='/games'?[]:current)};}
+  setTimeout:fn=>fn,clearTimeout(){},
+  fetch:async(path,options)=>{
+   if(options?.body){
+    sent.push({...JSON.parse(options.body),auth:options.headers.Authorization});
+    if(nextPost){const response=nextPost;nextPost=null;return response;}
+   }
+   return {ok:true,json:async()=>structuredClone(path==='/games'?games:current)};
+  }
  });
  const flush=()=>new Promise(r=>setImmediate(r));
  await flush();
- return {ids,sent,flush,set:s=>{current=s;},tick:async ms=>{now+=ms;for(const [fn] of timers)fn();await flush();},
+ return {ids,sent,flush,
+  delayPost(){
+   const {promise,resolve}=Promise.withResolvers();nextPost=promise;
+   return data=>resolve({ok:!data.error,json:async()=>structuredClone(data)});
+  },
+  set:s=>{current=s;},tick:async ms=>{now+=ms;for(const [fn] of timers)fn();await flush();},
   text:id=>ids[id].children.map(n=>n.textContent)};
 }
 const base=()=>({poll:{id:'p',choices:[{title:'One',system:'Snes'}],closed:false},tally:[0],teams:[],ranking:[]});
@@ -50,4 +62,76 @@ test('servidor anterior continua utilizável sem os controles novos',async()=>{
  const p=await page({...base(),t:won},'chave');
  assert.equal(p.ids.timing.hidden,true);assert.equal(p.ids.history.hidden,true);assert.equal(p.ids.countdown.hidden,true);
  assert.ok(!p.text('bracket').includes('Revanche'));assert.ok(p.text('bracket').includes('Campeão · Ana'));
+});
+
+test('consulta iniciada durante o envio à TV preserva a confirmação e o placar mais recente',async()=>{
+ const p=await page(base(),'host',base().poll.choices);
+ const reply=p.delayPost(),pending=p.ids.games.children[0].onclick();
+ p.set({...base(),tally:[2]});await p.tick(3000);
+ assert.equal(p.ids.tvStatus.textContent,'');
+ reply(base());await pending;
+ assert.match(p.ids.tvStatus.textContent,/One.*10 minutos/);
+ assert.match(p.ids.votes.textContent,/2 votos/);
+});
+
+test('limpeza da TV tem prioridade sobre o erro tardio da seleção anterior',async()=>{
+ const p=await page(base(),'host',base().poll.choices);
+ const reply=p.delayPost(),pending=p.ids.games.children[0].onclick();
+ await p.ids.clearTV.onclick();
+ reply({error:'Erro anterior'});await pending;
+ assert.match(p.ids.tvStatus.textContent,/removida/);
+ assert.equal(p.ids.notice.textContent,'');
+});
+
+test('erro ao enviar à TV continua visível na biblioteca após a atualização automática',async()=>{
+ const p=await page(base(),'host',base().poll.choices);
+ const reply=p.delayPost(),pending=p.ids.games.children[0].onclick();
+ reply({error:'Use o QR do anfitrião.'});await pending;
+ await p.tick(3000);
+ assert.match(p.ids.tvStatus.textContent,/QR do anfitrião/);
+});
+
+test('voto remoto mantém o botão focado e atualiza o total de votos',async()=>{
+ const p=await page(base());
+ const option=p.ids.options.children[0];
+ p.set({...base(),tally:[1]});await p.tick(3000);
+ assert.equal(p.ids.options.children[0],option);
+ assert.match(option.textContent,/One.*1$/);
+ assert.match(p.ids.votes.textContent,/1 voto$/);
+});
+
+test('voto remoto mantém o controle de torneio focado pelo anfitrião',async()=>{
+ const state={...base(),t:won,champions:[]};
+ const p=await page(state,'host');
+ const rematch=p.ids.bracket.children.find(n=>n.textContent==='Revanche');
+ p.set({...state,tally:[1]});await p.tick(3000);
+ assert.ok(p.ids.bracket.children.includes(rematch));
+});
+
+test('confirmação do voto durante a consulta marca a escolha sem reverter o placar',async()=>{
+ const p=await page(base());
+ const reply=p.delayPost(),pending=p.ids.options.children[0].onclick();
+ p.set({...base(),tally:[2]});await p.tick(3000);
+ reply({...base(),tally:[1]});await pending;
+ assert.equal(p.ids.options.children[0].attrs['aria-pressed'],'true');
+ assert.match(p.ids.votes.textContent,/2 votos/);
+});
+
+test('a resposta atrasada do primeiro voto não desfaz a segunda escolha',async()=>{
+ const state=base();
+ state.poll.choices.push({title:'Two',system:'Snes'});state.tally=[0,0];
+ const p=await page(state);
+ const reply=p.delayPost(),pending=p.ids.options.children[0].onclick();
+ p.set({...state,tally:[0,1]});await p.ids.options.children[1].onclick();
+ reply({...state,tally:[1,0]});await pending;
+ p.set({...state,tally:[1,1]});await p.tick(3000);
+ assert.deepEqual(p.ids.options.children.map(b=>b.attrs['aria-pressed']),['false','true']);
+});
+
+test('a consulta não suprime uma recusa ao iniciar o torneio',async()=>{
+ const p=await page(base(),'host');
+ const reply=p.delayPost(),pending=p.ids.start.onclick();
+ await p.tick(3000);
+ reply({error:'Participantes insuficientes.'});await pending;
+ assert.match(p.ids.notice.textContent,/Participantes insuficientes/);
 });

@@ -8,7 +8,7 @@ if(!player){
  player=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,"0")).join("");
  localStorage.setItem("bloom-party-id",player);
 }
-let current,version=0,catalog=[],limit=15,ends=null;
+let current,lastDetails,version=0,tvVersion=0,voteVersion=0,catalog=[],limit=15,ends=null;
 function line(parent,text,fn,tag="p"){
  const node=document.createElement(fn?"button":tag);node.textContent=text;
  if(fn)node.onclick=fn;el(parent).append(node);return node;
@@ -20,19 +20,35 @@ function tick(){
  el("countdown").textContent=left?"Encerra em "+Math.floor(left/60)+":"+String(left%60).padStart(2,"0"):"Tempo esgotado.";
  if(!left)for(const button of el("options").children)button.disabled=true;
 }
+function markVote(){
+ const vote=localStorage.getItem("vote");
+ Array.from(el("options").children).forEach((btn,i)=>{
+  btn.setAttribute("aria-pressed",String(vote===current.poll.id+":"+i));
+ });
+}
 function draw(s){
- const {poll,tally,t,teams,ranking,champions}=s;
+ const {poll,tally,...details}=s;
+ const samePoll=current?.poll.id===poll.id;
  current=s;
+ const total=tally.reduce((a,b)=>a+b,0);
+ const summary=(poll.closed?"Encerrada":"Escolha um jogo. Você pode mudar de ideia.")+" · "+total+(total===1?" voto":" votos");
+ if(el("votes").textContent!==summary)el("votes").textContent=summary;
+ // Choices are fixed for the lifetime of a poll. Keep the focused button attached.
+ if(!samePoll)el("options").replaceChildren();
+ poll.choices.forEach((g,i)=>{
+  const btn=el("options").children[i]||line("options","",()=>act("vote",i,poll.id));
+  const label=g.title+" · "+g.system+" · "+tally[i];
+  if(btn.textContent!==label)btn.textContent=label;
+  btn.disabled=poll.closed;
+ });
+ markVote();
+ const key=JSON.stringify(details);
+ if(key===lastDetails)return;
+ lastDetails=key;
+ const {t,teams,ranking,champions}=details;
  // The page may be newer than the running server. It sends champions when it knows these features.
  const updated=Array.isArray(champions);
  el("timing").hidden=el("history").hidden=!updated;
- el("votes").textContent=(poll.closed?"Encerrada":"Escolha um jogo. Você pode mudar de ideia.")+" · "+tally.reduce((a,b)=>a+b,0)+" votos";
- el("options").replaceChildren();
- poll.choices.forEach((g,i)=>{
-  const btn=line("options",g.title+" · "+g.system+" · "+tally[i],()=>act("vote",i,poll.id));
-  btn.disabled=poll.closed;
-  btn.setAttribute("aria-pressed",String(localStorage.getItem("vote")===poll.id+":"+i));
- });
  el("bracket").replaceChildren();
  for(const pair of teams)line("bracket",pair);
  if(!t)line("bracket","Aguardando o primeiro torneio.");
@@ -58,22 +74,36 @@ function draw(s){
 }
 async function act(action,value,id){
  const v=++version;
+ // Polling may supersede the snapshot, but only a later action of the same kind supersedes its confirmation.
+ if(action==="select")tvVersion=v;
+ if(action==="vote")voteVersion=v;
  try{
   const r=await fetch(action?"/action":"/state",action?{method:"POST",headers:{"Content-Type":"application/json",...(host?{Authorization:"Bearer "+host}:{})},body:JSON.stringify({action,value,id,player})}:{});
   const {remaining=null,...s}=await r.json();
   if(!r.ok)throw Error(s.error||"Falha ao atualizar.");
-  if(action==="vote")localStorage.setItem("vote",id+":"+value);
+  if(action==="vote"&&v===voteVersion&&current.poll.id===id){
+   localStorage.setItem("vote",id+":"+value);
+   if(v!==version)markVote();
+  }
+  if(action==="select"&&v===tvVersion){
+   el("tvStatus").textContent=value===null?"Seleção removida.":catalog[value].title+" · Disponível por 10 minutos em Festa → Placar e votação.";
+   clearTimeout(tvTimer);
+   tvTimer=setTimeout(()=>{el("tvStatus").textContent="";},value===null?4000:600000);
+  }
   if(v===version){
-   if(action==="select"){
-    el("tvStatus").textContent=value===null?"Seleção removida.":catalog[value].title+" · Disponível por 10 minutos em Festa → Placar e votação.";
-    clearTimeout(tvTimer);
-    tvTimer=setTimeout(()=>{el("tvStatus").textContent="";},value===null?4000:600000);
-   }
    el("notice").textContent="";ends=remaining===null?null:performance.now()+remaining;
    if(action||JSON.stringify(s)!==JSON.stringify(current))draw(s);
    tick();
   }
- }catch(e){el("notice").textContent=e.message;}
+ }catch(e){
+  if(action==="select"){
+   if(v!==tvVersion)return;
+   clearTimeout(tvTimer);
+   el("tvStatus").textContent=e.message;
+  }else if(action!=="vote"||v===voteVersion){
+   el("notice").textContent=e.message;
+  }
+ }
 }
 const names=()=>el("names").value.split(",").map(n=>n.trim()).filter(Boolean);
 el("new").onclick=()=>act("poll",Number(el("seconds").value));el("close").onclick=()=>act("close");
