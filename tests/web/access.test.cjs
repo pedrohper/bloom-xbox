@@ -164,7 +164,7 @@ const cartridge = [{name:"SNES",games:[
 const extraData = {
   party:{url:"http://example.invalid"},
   tags:{"s|Teste":[2]},
-  saves:[{name:"s|Teste",date:"2026-01-02"}],
+  saves:[{name:"s|Teste",date:"2026-01-02",thumb:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+xz6QAAAAASUVORK5CYII="}],
   asOf:"2026-01-02"
 };
 const doctorKeys = ["down","down","down","down","down","a"];
@@ -185,7 +185,8 @@ test("Festa blocks launch from search, card, Doctor, library and Saves even afte
   await press("menu","a","a","a");
   assert.deepEqual(await launches(),[]);
   await press("rb","down","left","left","left","a","a");
-  assert.equal(await page.locator("#saves").isVisible(),true);
+  assert.equal(await page.locator("#saves").isVisible(),false);
+  assert.match(await page.locator("#status").innerText(), /Festa.*save/i);
   assert.deepEqual(await launches(),[]);
   assert.equal(await page.evaluate(()=>localStorage.getItem("Festa:records")),null);
 });
@@ -197,8 +198,8 @@ test("a party pick from the phone cannot dispatch through a personal profile or 
   await press("a","a");
   assert.equal(await page.locator('#plus[data-view="card"]').isVisible(),true);
   assert.deepEqual(await launches(),[]);
-  await press("down","down","down","down","down","down","a","a");
-  assert.deepEqual(await launches(),[]);
+  await press("rt");
+  assert.doesNotMatch(await page.locator("#plus").innerText(),/Ver saves|Ver capturas/);
   assert.match(await page.locator("#status").innerText(), /Festa.*save/i);
 });
 
@@ -324,4 +325,41 @@ test("an ordinary restart never resumes a pending launch or credits another play
   assert.equal(await page.locator("#plus").isVisible(),false);
   assert.equal(await read(page,"Ronaldo:sessions"),null);
   assert.equal(await read(page,"sessions"),null);
+});
+
+test("Festa hides screenshots, the album, save index metadata and resume actions", async t => {
+  const {page,press} = await withExtras(t);
+  await press("right","right","right","a","b","y","y","view");
+  const panel = page.locator("#plus");
+  await press("rt");
+  assert.doesNotMatch(await panel.innerText(),/Ver saves|Ver capturas/);
+  await press("menu","down","left","a");
+  assert.match(await panel.innerText(),/Minha coleção/);
+  assert.doesNotMatch(await panel.innerText(),/Álbum de memórias/);
+  await press("menu","menu","down","down","down","down","down","a");
+  assert.match(await panel.innerText(),/Sistema/);
+  assert.doesNotMatch(await panel.innerText(),/Índice de saves|WebDAV|retomada/);
+});
+
+test("Festa never puts personal save thumbnails on the idle screen", async t => {
+  const {page,press} = await withExtras(t);
+  await page.clock.install();
+  await page.evaluate(()=>localStorage.setItem("Festa:style",JSON.stringify({idle:"2 min"})));
+  await press("right","right","right","a","b");
+  await page.clock.fastForward(121000);
+  assert.equal(await page.locator("#rest").isVisible(),false);
+});
+
+test("while native dispatch is pending even B and profile clicks cannot abandon the request",async t=>{
+  const {page,press,send,launches} = await start(t);
+  await press("a","y","y","a");
+  const token = await attempt(page);
+  await press("b","menu","up","down","a","a");
+  await page.evaluate(()=>document.querySelector("#player").click());
+  assert.deepEqual(await launches(),[0]);
+  assert.equal(await page.locator('#plus[data-view="results"]').isVisible(),true);
+  await send({type:"launchFailed",id:0,attempt:token,message:"Falhou"});
+  assert.equal((await read(page,"records"))["s|a"].failure,"Falhou");
+  await press("a");
+  assert.deepEqual(await launches(),[0,0]);
 });

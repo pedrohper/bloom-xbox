@@ -200,7 +200,7 @@ function renderPanel() {
     text("O índice não identifica a edição. Abrir o jogo não carrega um estado.");
     for(const game of data) add(game.key.split("|").slice(1).join("|"),()=>launchGame(game),game.core);
   } else if(kind==="card") {
-    const g=data,rec=entryFor(g),capture=saved.find(s=>s.game===g)?.history[0]?.thumb;
+    const g=data,rec=entryFor(g);
     title(displayTitle(g.name),[g.system,g.year,genreOf(g),g.tags[0]?g.tags[0]+"P":"",g.developer].filter(Boolean).join("  ·  "));
     if(g.cover || g.square)hero(coverUrl(g,true));
     if(g.description)text(g.description);
@@ -211,9 +211,12 @@ function renderPanel() {
     cycle("Avaliação",[0,1,2,3,4,5],rec.rating||0,rating=>updateRecord(g,{rating}));
     add("Controles e detalhes",()=>showPanel("details",g));
     add("Bloom Doctor",()=>showPanel("report",g),rec.issue|| (rec.failure?"Falha ao abrir":"Compatibilidade"));
-    const saveIndex=saved.findIndex(s=>s.game===g);
-    if(saveIndex>=0)add("Ver saves",()=>{if(partyContext())return notify(saveNotice());closePanel();slot=saveIndex;openSaves();},stamp(saved[saveIndex].history[0].date));
-    if(capture)add("Ver capturas",()=>showPanel("album",saved.find(s=>s.game===g).history.filter(h=>h.thumb)));
+    const saveIndex=partyContext() ? -1 : saved.findIndex(s=>s.game===g);
+    if(saveIndex>=0) {
+      const {history}=saved[saveIndex];
+      add("Ver saves",()=>{closePanel();slot=saveIndex;openSaves();},stamp(history[0].date));
+      if(history.some(h=>h.thumb))add("Ver capturas",()=>showPanel("album",history.filter(h=>h.thumb)));
+    }
   } else if(kind==="details") {
     const guide=galaxyControls(data);
     title(guide?"Controles e detalhes":"Detalhes",data.system);
@@ -231,7 +234,7 @@ function renderPanel() {
       add(stage,()=>{if(games.length)showPanel("results",games);},String(games.length));
     }
     goto("Histórico e retrospectiva","history");goto("Máquina do tempo","years");
-    add("Álbum de memórias",()=>showPanel("album",saved.flatMap(s=>s.history.filter(h=>h.thumb).map(h=>({...h,name:s.game.name})))));
+    if(!partyContext())add("Álbum de memórias",()=>showPanel("album",saved.flatMap(s=>s.history.filter(h=>h.thumb).map(h=>({...h,name:s.game.name})))));
     goto("Medalhas Bloom","medals");goto("Para você","recommend");
   } else if(kind==="medals"){
     const badges=medals(records);
@@ -283,15 +286,17 @@ function renderPanel() {
     title("Sistema",capacity||"Armazenamento local");
     text(all.length.toLocaleString("pt-BR")+" jogos em "+systems.length+" plataformas");
     text(live?"Festa conectada":"Festa sem conexão confirmada");
-    text(snapshot?"Índice de saves do SSD · "+snapshot:"Sem índice de saves");
-    const sync=live?.health;
-    text(sync?.online?"WebDAV · "+sync.matches+"/"+sync.total+" arquivos iguais ao último backup do Xbox · "+stamp(sync.checked):"WebDAV sem verificação recente");
-    text("A comparação usa o backup, sem ler o console ao vivo.");
+    if(!partyContext()) {
+      text(snapshot?"Índice de saves do SSD · "+snapshot:"Sem índice de saves");
+      const sync=live?.health;
+      text(sync?.online?"WebDAV · "+sync.matches+"/"+sync.total+" arquivos iguais ao último backup do Xbox · "+stamp(sync.checked):"WebDAV sem verificação recente");
+      text("A comparação usa o backup, sem ler o console ao vivo.");
+    }
     add("Tema, sons e animações",()=>{closePanel();settingsInput("menu");});
     add("Diagnóstico do Xbox",()=>{closePanel();post("diagnostics");});
     add("Reler SSD",()=>{closePanel();rescan();});
     goto("Bloom Doctor","doctor","Jogos e SSD");
-    goto("Conquistas e retomada","resume");
+    if(!partyContext())goto("Conquistas e retomada","resume");
   } else if(kind==="doctor") {
     const problems=all.filter(g=>entryFor(g).failure||entryFor(g).issue);
     title("Bloom Doctor",problems.length+" jogos com pendências");
@@ -421,7 +426,7 @@ function resetIdle() {
   const wasOpen=!screen.hidden;
   screen.hidden=true;screen.replaceChildren();
   const minutes=parseInt(styles.idle,10);
-  if(minutes && !document.hidden)idle=setTimeout(()=>{
+  if(playerChosen && !partyContext() && minutes && !document.hidden)idle=setTimeout(()=>{
     if(trail.length || !avatars.hidden || !preferences.hidden || !diagnostics.hidden || !ready || document.hidden)return;
     const images=saved.flatMap(s=>s.history.filter(h=>h.thumb).map(h=>h.thumb));
     if(!images.length)return;

@@ -611,6 +611,7 @@ function enterGames(group,index) {
   draw();
 }
 function openSaves() {
+  if (!playerChosen || partyContext()) return notify(saveNotice());
   saves.hidden = false;
   const count = document.querySelector("#saved-count");
   count.textContent = snapshot ? saved.length + (saved.length === 1 ? " jogo" : " jogos") + "  ·  Índice de " + snapshot : "Índice indisponível";
@@ -693,7 +694,7 @@ function dockInput(key) {
 function handleInput(key) {
   if (resetIdle()) return;
   if (pendingLaunch) {
-    if (!pendingLaunch.acceptedAt && key !== "b") return;
+    if (!pendingLaunch.acceptedAt) return;
     // Continued navigation without leaving Bloom is not a return.
     abandonLaunch();
   }
