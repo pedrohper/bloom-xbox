@@ -77,25 +77,47 @@ namespace RetroHub.Xbox
 
         private void PlayCue(string name)
         {
-            if (!active || !visible || !(name == "move" || name == "open" || name == "back" || name == "star" || name == "tab" || name == "settings" || name == "controls" || name == "album" || name == "user"))
-                return;
+            var fallback = SoundCues.Bundled(name);
+            if (!active || !visible || fallback == null) return;
+
+            cues.TryGetValue(name, out var player);
             try
             {
-                if (!cues.TryGetValue(name, out var player))
+                if (player == null)
                 {
                     player = new MediaPlayer { AutoPlay = false, Volume = 0.65 };
-                    player.CommandManager.IsEnabled = false;
-                    var fallback = name == "settings" || name == "controls" || name == "album" || name == "user" ? "open" : name;
-                    player.Source = soundPack.TryGetValue(name, out var file)
-                        ? MediaSource.CreateFromStorageFile(file)
-                        : MediaSource.CreateFromUri(new Uri("ms-appx:///Web/" + fallback + ".wav"));
                     cues.Add(name, player);
+                    player.CommandManager.IsEnabled = false;
+                    if (soundPack.TryGetValue(name, out var file))
+                    {
+                        var dispatcher = Dispatcher;
+                        player.MediaFailed += (failed, args) =>
+                        {
+                            _ = dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => RetryBundledCue(name, failed));
+                        };
+                        player.Source = MediaSource.CreateFromStorageFile(file);
+                    }
+                    else
+                        player.Source = MediaSource.CreateFromUri(new Uri("ms-appx:///Web/" + fallback + ".wav"));
                 }
                 else
                     player.PlaybackSession.Position = TimeSpan.Zero;
                 player.Play();
             }
-            catch (Exception error) { lastError = UsbCatalog.Describe("Som indisponível", error); }
+            catch (Exception error)
+            {
+                lastError = UsbCatalog.Describe("Som indisponível", error);
+                RetryBundledCue(name, player);
+            }
+        }
+
+        private void RetryBundledCue(string name, MediaPlayer failed)
+        {
+            // A late MediaFailed event from a previous SSD scan must not evict the new player.
+            if (!cues.TryGetValue(name, out var current) || current != failed) return;
+            cues.Remove(name);
+            failed.Dispose();
+            if (soundPack.Remove(name)) PlayCue(name);
         }
 
         public MainPage()
@@ -108,7 +130,7 @@ namespace RetroHub.Xbox
                 visible = args.Visible;
                 UpdateInput();
             };
-            Window.Current.CoreWindow.KeyDown += SuppressGamepadKeys;
+            Window.Current.CoreWindow.KeyDown += OnKeyDown;
             SystemNavigationManager.GetForCurrentView().BackRequested += (sender, args) => args.Handled = true;
             input.Pressed += OnInput;
         }
@@ -151,11 +173,30 @@ namespace RetroHub.Xbox
                 foreach (var cue in cues.Values) cue.Pause();
         }
 
-        private static void SuppressGamepadKeys(CoreWindow sender, KeyEventArgs args)
+        private void OnKeyDown(CoreWindow sender, KeyEventArgs args)
         {
             // WinRT polling owns the controller. Block its parallel XAML key events.
             if (args.VirtualKey >= VirtualKey.GamepadA && args.VirtualKey <= VirtualKey.GamepadRightThumbstickLeft)
+            {
                 args.Handled = true;
+                return;
+            }
+
+            // InputAnchor owns XAML focus. Forward only navigation keys to the local page.
+            switch (args.VirtualKey)
+            {
+                case VirtualKey.Left: case VirtualKey.Right: case VirtualKey.Up: case VirtualKey.Down:
+                case VirtualKey.Enter: case VirtualKey.Space: case VirtualKey.Escape: case VirtualKey.Back:
+                case VirtualKey.X: case VirtualKey.Y: case VirtualKey.F2: case VirtualKey.F10:
+                case VirtualKey.Q: case VirtualKey.E: case VirtualKey.PageUp: case VirtualKey.PageDown:
+                    args.Handled = true;
+                    if (!launching && visible && active)
+                        Send("keyboard", new JsonObject {
+                            ["key"] = JsonValue.CreateStringValue(args.VirtualKey.ToString()),
+                            ["repeat"] = JsonValue.CreateBooleanValue(args.KeyStatus.WasKeyDown)
+                        });
+                    break;
+            }
         }
 
         private async Task StartBrowserAsync()
@@ -207,9 +248,15 @@ namespace RetroHub.Xbox
                 core.WebResourceRequested += ServeResource;
                 core.WebMessageReceived += OnWebMessage;
                 core.Navigate(Home);
-                await Task.Delay(TimeSpan.FromSeconds(12));
-                if (!pageReady && nativeError == null)
-                    ShowNativeError("A interface não respondeu.", "0x800705B4");
+                await InterfaceStartup.WaitForPageAsync(
+                    () => !pageReady && nativeError == null,
+                    () => Task.Delay(TimeSpan.FromSeconds(12)),
+                    () =>
+                    {
+                        NativeStatus.Text = "A interface demorou. Tentando de novo…";
+                        core.Reload();
+                    },
+                    () => ShowNativeError("A interface não respondeu.", "0x800705B4"));
             }
             catch (Exception error)
             {
@@ -427,6 +474,7 @@ namespace RetroHub.Xbox
 
         private void OnInput(string key)
         {
+            if (launching) return;
             if (key == "menu" && (!pageReady || diagnosticsOpen))
             {
                 diagnosticsOpen = !diagnosticsOpen;

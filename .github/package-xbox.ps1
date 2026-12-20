@@ -55,6 +55,11 @@ if (($protocols -join ',') -cne 'retrohub' -or ($capabilities -join ',') -cne 'p
 foreach ($required in @('AppxSignature.p7x','RetroHub.Xbox.exe','Web/index.html','Web/app.js','Web/plus.js','Web/app.css','Web/party.svg')) {
     if (!(Test-Path "$unpacked/$required" -PathType Leaf)) { throw "Arquivo ausente do pacote: $required" }
 }
+foreach ($cue in @('move','open','back','star','tab')) {
+    $sound = "Web/$cue.wav"
+    $expected = (Get-FileHash "src/RetroHub.Xbox/$sound").Hash
+    if ((Get-FileHash "$unpacked/$sound").Hash -ne $expected) { throw "Som divergente no pacote: $sound" }
+}
 if (Get-ChildItem $unpacked -Recurse -File -Include *.pfx,*.snk) { throw 'Chave privada encontrada no pacote.' }
 
 $frameworks = @($manifest.Package.Dependencies.PackageDependency)

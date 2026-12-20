@@ -308,7 +308,7 @@ function resume(id) {
 }
 const dock = document.querySelector("#dock");
 const help = document.querySelector("#help");
-let askedPlayer = false;
+let playerChosen = false;
 let shortcut = -1, returnPage = 0;
 function changePage(index) {
   shortcut = -1;
@@ -325,6 +325,7 @@ function toggleFavorite(game) {
   if (favorites.includes(game)) favorites.splice(favorites.indexOf(game), 1);
   else favorites.unshift(game);
   saveKeys("favorites", favorites);
+  if (!browse.hidden) paintBrowse();
   if (subset === favorites) {
     rendered.catalog = null;
     gameIndex = Math.max(0, Math.min(gameIndex, favorites.length - 1));
@@ -362,6 +363,7 @@ function draw() {
   cursor = Math.max(0, Math.min(cursor, shelf.length - 1));
   const current = shelf[cursor];
   caption.hidden = !current && shortcut < 0;
+  document.querySelector("#home-actions").hidden = caption.hidden || shortcut >= 0;
   const empty = document.querySelector("#empty");
   empty.hidden = !!current;
   empty.textContent = !all.length ? "Conecte o SSD e pressione A para reler" :
@@ -388,7 +390,7 @@ function draw() {
     caption.lastElementChild.textContent = "";
     return;
   }
-  caption.firstElementChild.textContent = current ? displayTitle(current.name) : (page === 2 ? "Sem favoritos ainda" : "Biblioteca vazia");
+  caption.firstElementChild.textContent = current ? current.name : (page === 2 ? "Sem favoritos ainda" : "Biblioteca vazia");
   caption.firstElementChild.classList.toggle("heart", favorites.includes(current));
   caption.lastElementChild.textContent = current ?
     [current.system, recent.includes(current) ? "Jogar novamente" : "", (cursor + 1) + " / " + shelf.length].filter(Boolean).join("  ·  ") :
@@ -503,6 +505,8 @@ function openBrowse(restore = false) {
 function paintBrowse() {
   const group = groups[category];
   const list = group.items ?? group.games;
+  document.querySelector("#browse-card").hidden = !group.games || sidebar || !list.length;
+  document.querySelector("#browse-action").textContent = group.games && !sidebar && list.length ? "Jogar" : "Abrir";
   if (!list.length) sidebar = true;
   pick = Math.max(0, Math.min(pick, list.length - 1));
   categories.replaceChildren(...groups.map((g,i) => {
@@ -527,13 +531,14 @@ function paintBrowse() {
     tile.dataset.platform = entry.folder ?? "";
     if (!entry.games) {
       tile.classList.add("game-preview");
+      tile.setAttribute("aria-label", gameLabel(entry));
       if (entry.square || entry.cover) {
         const img = artwork(coverUrl(entry));
         img.onerror = () => img.remove();
         tile.append(img);
       }
       const meta = label("div","");
-      meta.append(label("strong",displayTitle(entry.name)),label("small",entry.system));
+      meta.append(label("strong",entry.name),label("small",entry.system));
       tile.append(meta);
     } else if (entry.logo) {
       const img = artwork(entry.logo);
@@ -576,7 +581,8 @@ function browseInput(key) {
       if (group.games && key === "a") return enterGames(group,0);
     }
   } else if (key === "left" && pick % 3 === 0) sidebar = true;
-  else if (key === "a" && list.length) return enterGames(group.items ? list[pick] : group, group.items ? 0 : pick);
+  else if (key === "view" && group.games) return openCard(list[pick]);
+  else if (key === "a" && list.length) return group.games ? launchGame(list[pick]) : enterGames(list[pick],0);
   else {
     if (key === "lt" || key === "rt") {
       const start = Math.floor(pick / 9) * 9 + (key === "lt" ? -9 : 9);
@@ -746,6 +752,15 @@ function libraryInput(key) {
   } else move(key);
 }
 
+function gameLabel(game) {
+  return game.name + " · " + game.system;
+}
+
+function launchGame(game) {
+  sound("open");
+  post("launch", {id:game.id});
+}
+
 function makeTile(game) {
   const tile = document.createElement("article");
   tile.className = "tile";
@@ -769,7 +784,7 @@ function makeTile(game) {
     }
     art.append(image);
   } else art.append(fallback);
-  tile.setAttribute("aria-label", game.name);
+  tile.setAttribute("aria-label", gameLabel(game));
   tile.append(art);
   return tile;
 }
@@ -812,10 +827,37 @@ function render() {
   position.textContent = game ? (game.year ? game.year + "  ·  " : "") + (gameIndex + 1) + " / " + games().length : "";
 }
 
-// The native window owns focus and polls the controller. Browser key events have no actions.
+// Both native VirtualKey names and browser keys use the controller's action path.
+function keyboardInput(name, repeat) {
+  const key = {
+    left:"left", right:"right", up:"up", down:"down", enter:"a", " ":"a", space:"a",
+    escape:"b", back:"b", backspace:"b", x:"x", y:"y", f2:"view", f10:"menu",
+    q:"lb", e:"rb", pageup:"lt", pagedown:"rt"
+  }[name.toLowerCase().replace(/^arrow/, "")];
+  if (!key) return false;
+  if (!repeat || ["up","down","left","right","lt","rt"].includes(key)) handleInput(key);
+  return true;
+}
+
+// Keep focus on the active layer when a list is rebuilt or a panel closes.
+function syncFocus() {
+  if (!ready) return;
+  const overlay = [panel(),diagnostics,avatars,preferences,help,saves,browse].find(el=>!el.hidden);
+  for (const el of document.body.children) {
+    if (el !== statusLine) el.inert = !!overlay && el !== overlay;
+  }
+  const selected = overlay ? overlay.querySelector(".focused") :
+    document.querySelector("#dock .focused") || (page === 1 ? library : rail).querySelector(".focused");
+  const target = selected || overlay || document.querySelector("#empty");
+  if (document.activeElement === target) return;
+  if (selected && target.tagName !== "BUTTON") target.setAttribute("role","button");
+  target.tabIndex = -1;
+  target.focus({preventScroll:true});
+}
 window.addEventListener("keydown", event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || !keyboardInput(event.key,event.repeat)) return;
   event.preventDefault();
-  event.stopImmediatePropagation();
+  syncFocus();
 }, true);
 
 bridge.addEventListener("message", ({ data }) => {
@@ -847,8 +889,7 @@ bridge.addEventListener("message", ({ data }) => {
       resetIdle();
       notify(data.message);
       draw();
-      if (!askedPlayer && all.length) {
-        askedPlayer = true;
+      if (!playerChosen) {
         showPanel("welcome", null, profiles.indexOf(profile));
       }
       break;
@@ -882,22 +923,26 @@ bridge.addEventListener("message", ({ data }) => {
       else { clearTimeout(idle); clearInterval(slide); }
       break;
     case "status":
-      if (trail.length) closePanel();
       notify(data.message);
       break;
     case "diagnostics":
       diagnostics.hidden = !data.open;
       details.textContent = data.details;
       break;
+    case "keyboard":
+      keyboardInput(data.key, data.repeat);
+      break;
     case "input":
       handleInput(data.key);
       break;
   }
+  syncFocus();
 });
 
 document.querySelector("footer").hidden = true;
 document.querySelector("#player").addEventListener("click", () => {
   if (ready && !trail.length && avatars.hidden && preferences.hidden && browse.hidden && saves.hidden && help.hidden && diagnostics.hidden)
     showPanel("profiles", null, profiles.indexOf(profile));
+  syncFocus();
 });
 post("ready");

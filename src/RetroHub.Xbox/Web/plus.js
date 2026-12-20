@@ -37,6 +37,7 @@ function profileAvatar(name) {
   return hasPack && Number.isInteger(id) && id>=0 && id<=999 ? id : 0;
 }
 function switchProfile(name) {
+  playerChosen = true;
   finishSession();
   profile = name;
   remember("active-profile", name);
@@ -56,7 +57,8 @@ function switchProfile(name) {
   cursor = 0;
   closePanel();
   draw();
-  if (selectedProfile()) showPanel("party");
+  if (!all.length) notify("Conecte o SSD e pressione A para reler.",true);
+  else if (selectedProfile()) showPanel("party");
   else notify("Perfil de " + profile);
 }
 function startSession(id) {
@@ -151,7 +153,9 @@ function renderPanel() {
   const text=(value)=>side.append(label("p",value));
   const hero=(src)=>{const img=artwork(src);img.onerror=()=>img.remove();side.append(img);};
   const cover=g=>coverUrl(g);
-  const gameRow=(g,note=g.system)=>add(displayTitle(g.name),()=>openCard(g),note,cover(g));
+  const gameRow=(g,note=g.system)=>actions.push({
+    name:g.name, action:()=>launchGame(g), game:g, sub:note, art:cover(g)
+  });
   const goto=(name,key,sub="")=>add(name,()=>showPanel(key),sub);
   const cycle=(name,values,current,save)=>add(name,d=>save(values[(values.indexOf(current)+d+values.length)%values.length]),current===0?"Sem nota":String(current||"Todos"));
   let width=1, size=6;
@@ -165,7 +169,7 @@ function renderPanel() {
   } else if (kind==="profiles" || kind==="welcome") {
     if(kind==="welcome"){
       width=profiles.length;
-      foot.textContent="← →   Escolher perfil　　A   Jogar";
+      foot.textContent="← →   Escolher perfil　　A   Entrar";
     }
     title("Quem vai jogar?", "Favoritos e histórico individuais");
     text("Os saves dos emuladores são compartilhados neste Xbox.");
@@ -337,7 +341,7 @@ function renderPanel() {
     text("Conquistas · Entre na sua conta RetroAchievements em Configurações › Conquistas do RetroArch.");
     text("Para retomar um estado, abra o jogo e use Carregar estado no menu rápido, se disponível. O modo Hardcore pode impedir o carregamento.");
     add("Abrir Saves",()=>{closePanel();openSaves();});
-    if(recent[0])add("Reabrir último jogo",()=>openCard(recent[0]),displayTitle(recent[0].name));
+    if(recent[0])gameRow(recent[0],"Reabrir último jogo");
   } else if(kind==="score") {
     title("Festa ao vivo",live?"Atualização a cada 5 s":"Aguardando servidor");
     if(live && Array.isArray(live.ranking) && Array.isArray(live.poll?.choices) && Array.isArray(live.tally) &&
@@ -360,12 +364,16 @@ function renderPanel() {
     hero(party.host);text("Controle as votações e o torneio pelo celular.");
     add("Fechar",popPanel);
   }
+  head.firstElementChild.id="panel-title";
   state.actions=actions;state.size=size;state.width=width;
   state.index=Math.max(0,Math.min(actions.length-1,state.index));
+  if(actions[state.index]?.game)foot.textContent="View / F2  Ficha       A  Jogar       B  Voltar";
   const start=Math.floor(state.index/size)*size;
   if (!actions.length)list.append(label("p","Nada por aqui ainda. Pressione B para voltar."));
   for(const [i,a] of actions.slice(start,start+size).entries()){
     const item=label("div","");item.className="plus-item";
+    item.setAttribute("role","button");
+    if(a.game)item.setAttribute("aria-label",gameLabel(a.game));
     if(a.art){const img=artwork(a.art);img.onerror=()=>img.remove();item.append(img);}
     item.append(label("strong",a.name));if(a.sub)item.append(label("small",a.sub));
     item.classList.toggle("focused",start+i===state.index);list.append(item);
@@ -394,6 +402,7 @@ function panelInput(key) {
     s.year=Math.min(new Date().getFullYear(),(s.year??new Date().getFullYear())+(key==="lb"?-1:1));s.index=0;
   }
   const item=s.actions[s.index];
+  if (key==="view" && item?.game) return openCard(item.game);
   if(item && (key==="a" || (item.action.length && ["left","right"].includes(key)))) {
     item.action(key==="left"?-1:1);
     const next=trail.at(-1);

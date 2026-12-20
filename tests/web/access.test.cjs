@@ -1,0 +1,154 @@
+const {test, before, after} = require("node:test");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const {chromium} = require("playwright-core");
+
+const web = path.resolve(__dirname, "../../src/RetroHub.Xbox/Web");
+const systems = [{name:"SNES", games:[
+  {id:0, key:"s|a", name:"Teste (USA)"},
+  {id:1, key:"s|b", name:"Teste (Europe)"}
+]}];
+let browser;
+before(async () => { browser = await chromium.launch({channel:"chrome"}); });
+after(async () => { await browser?.close(); });
+
+async function start(t, catalog=systems) {
+  const page = await browser.newPage({viewport:{width:1280,height:720}, reducedMotion:"reduce"});
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  t.after(async () => {
+    await page.close();
+    assert.deepEqual(errors, []);
+  });
+  await page.route("**/*", route => {
+    const file = new URL(route.request().url()).pathname.slice(1);
+    return /^[\w.-]+\.(html|css|js|woff2|svg)$/.test(file)
+      ? route.fulfill({path:path.join(web, file)}) : route.abort();
+  });
+  await page.addInitScript(() => {
+    window.messages = [];
+    const webview = new EventTarget();
+    webview.postMessage = message => messages.push(message);
+    window.chrome.webview = webview;
+    window.receive = data => webview.dispatchEvent(new MessageEvent("message", {data}));
+  });
+  await page.goto("https://retrohub.invalid/index.html");
+  const send = message => page.evaluate(data => receive(data), message);
+  const press = async (...keys) => {
+    for (const key of keys) await send({type:"input", key});
+  };
+  const launches = () => page.evaluate(() => messages.filter(m=>m.type==="launch").map(m=>m.id));
+  await send({type:"catalog", systems:catalog, message:catalog.length ? "" : "Sem SSD"});
+  return {page, press, send, launches};
+}
+
+test("status does not dismiss the mandatory profile or allow a launch behind it", async t => {
+  const {page, send, press, launches} = await start(t);
+  await send({type:"status", message:"Aviso"});
+  await press("b", "menu", "y", "view");
+  assert.equal(await page.locator('#plus[data-view="welcome"]').isVisible(), true);
+  assert.deepEqual(await launches(), []);
+});
+
+test("missing SSD still asks who is playing, then retries without losing the profile", async t => {
+  const {page, send, press} = await start(t, []);
+  assert.equal(await page.locator('#plus[data-view="welcome"]').isVisible(), true);
+  await press("right","a","a");
+  assert.equal(await page.evaluate(()=>messages.at(-1).type), "rescan");
+  await send({type:"catalog", systems, message:""});
+  assert.equal(await page.locator("#plus").isVisible(), false);
+  assert.equal(await page.locator("#player img").getAttribute("alt"), "Ronaldo");
+});
+
+test("keyboard and native controller move semantic focus and confirm only once", async t => {
+  const {page, press, send, launches} = await start(t);
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await page.getByRole("button",{name:"Ronaldo"}).count(), 1);
+  assert.match(await page.evaluate(()=>document.activeElement.textContent), /Ronaldo/);
+  await page.keyboard.press("Enter");
+  await press("a","a");
+  await send({type:"keyboard", key:"Right"});
+  assert.equal(await page.evaluate(()=>document.activeElement.getAttribute("aria-label")), "Teste (Europe) · SNES");
+  await page.keyboard.press("F2");
+  assert.equal(await page.locator('#plus[data-view="card"]').isVisible(), true);
+  await page.keyboard.press("Escape");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  assert.deepEqual(await launches(), [1]);
+});
+
+test("results announce the edition, View opens details, A launches the selected ID directly", async t => {
+  const {page, press, launches} = await start(t);
+  await press("a","y","y","down");
+  assert.match(await page.locator("#plus>p").innerText(), /View.*Ficha/);
+  assert.match(await page.evaluate(()=>document.activeElement.getAttribute("aria-label")||""), /Europe/);
+  await press("view");
+  assert.equal(await page.locator('#plus[data-view="card"]').isVisible(), true);
+  assert.deepEqual(await launches(), []);
+  await press("b","a");
+  assert.deepEqual(await launches(), [1]);
+});
+
+test("A launches directly from results, a failure leaves the selection ready to retry", async t => {
+  const {press, send, launches} = await start(t);
+  await press("a","y","y","down","a");
+  assert.deepEqual(await launches(), [1]);
+  await send({type:"status",message:"Abrindo…"});
+  await send({type:"launchFailed", id:1, message:"Erro"});
+  await send({type:"status",message:"Erro"});
+  await press("a");
+  assert.deepEqual(await launches(), [1,1]);
+});
+
+test("the game preview in Todos offers View and opens the highlighted game with A", async t => {
+  const {page, press, launches} = await start(t);
+  await press("a","a","left","up","right","right","view");
+  assert.equal(await page.locator('#plus[data-view="card"]').isVisible(), true);
+  await press("b","a");
+  assert.deepEqual(await launches(), [1]);
+});
+
+test("no results warning is painted above the search keyboard", async t => {
+  const {page, press} = await start(t);
+  await press("a","y","right","a","y");
+  assert.match(await page.locator("#status").innerText(), /Nenhum/);
+  assert.equal(await page.locator("#status").evaluate(node=>{
+    const rect = node.getBoundingClientRect();
+    return document.elementFromPoint(rect.x+rect.width/2, rect.y+rect.height/2) === node;
+  }),true);
+});
+
+test("the preview shows the region before launch even if two games have the same short title", async t => {
+  const {page, press, send} = await start(t);
+  await press("a","a","left","up","right","right");
+  assert.match(await page.locator("#platforms .focused").innerText(), /Europe/);
+  await press("a");
+  await send({type:"launched",id:1});
+  assert.match(await page.locator("#caption").innerText(), /Europe/);
+  assert.equal(await page.locator("#home-actions").isVisible(), true);
+});
+
+for (const index of [0,1]) {
+  test("removing favorite " + index + " refreshes the cover and A uses the remaining game", async t => {
+    const {page, press, launches} = await start(t);
+    await page.evaluate(()=>localStorage.setItem("favorites", JSON.stringify(["s|a","s|b"])));
+    await press("a","a","left","down","down","right");
+    if (index) await press("right");
+    await press("view","down","a","b");
+    assert.equal(await page.locator("#platforms .game-preview").count(),1);
+    assert.match(await page.locator("#platforms .focused").innerText(), index ? /USA/ : /Europe/);
+    await press("a");
+    assert.deepEqual(await launches(),[1-index]);
+  });
+}
+
+test("removing the last favorite returns focus to the category and A has no target", async t => {
+  const {page, press, launches} = await start(t);
+  await page.evaluate(()=>localStorage.setItem("favorites", JSON.stringify(["s|a"])));
+  await press("a","a","left","down","down","right","view","down","a","b");
+  assert.equal(await page.locator("#platforms .game-preview").count(),0);
+  assert.match(await page.evaluate(()=>document.activeElement.textContent), /Favoritos/);
+  await press("a","view");
+  assert.deepEqual(await launches(),[]);
+});

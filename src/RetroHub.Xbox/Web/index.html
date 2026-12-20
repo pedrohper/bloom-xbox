@@ -18,7 +18,8 @@
   <p id="status" role="status">Lendo o SSD…</p>
   <section id="home">
     <div id="rail"></div><div id="empty" hidden></div>
-    <div id="caption" hidden aria-live="polite"><strong></strong><small></small></div>
+    <div id="home-actions" hidden><kbd>View / F2</kbd> Ficha　　 <kbd>A</kbd> Jogar</div>
+    <div id="caption" hidden><strong></strong><small></small></div>
   </section>
   <div id="dock" role="group" aria-label="Atalhos" hidden>
     <button aria-label="Saves"><svg viewBox="0 0 24 24"><path d="M6 18a5 5 0 0 1 0-10 7 7 0 0 1 13 2 4 4 0 0 1 0 8M12 21V11m-4 4 4-4 4 4"/></svg></button>
@@ -37,7 +38,7 @@
   <section id="browse" hidden>
     <h2>Biblioteca</h2><div id="categories"></div>
     <div id="collection"><h3></h3><div id="platforms"></div></div>
-    <p><kbd>Y</kbd> Buscar　　 <kbd>B</kbd> Voltar　　 <kbd>LT</kbd> <kbd>RT</kbd> Página　　 <kbd>A</kbd> Abrir</p>
+    <p><span id="browse-card" hidden><kbd>View / F2</kbd> Ficha　　 </span><kbd>Y</kbd> Buscar　　 <kbd>B</kbd> Voltar　　 <kbd>LT</kbd> <kbd>RT</kbd> Página　　 <kbd>A</kbd> <span id="browse-action">Abrir</span></p>
   </section>
   <section id="saves" hidden>
     <h2>Saves</h2><span id="saved-count"></span>
@@ -57,7 +58,7 @@
     </section>
   </main>
   <footer>
-    <span><kbd>View</kbd> Ficha</span>
+    <span><kbd>View / F2</kbd> Ficha</span>
     <span><kbd>Menu</kbd> Central</span>
     <span id="jump"><kbd>LT</kbd> <kbd>RT</kbd> Página</span>
     <span id="last"><kbd>Y</kbd> Buscar</span>
@@ -91,7 +92,7 @@
       <p><kbd>B</kbd> ou <kbd>Menu</kbd> Voltar</p>
     </div>
   </section>
-  <section id="plus" hidden aria-label="Central"></section>
+  <section id="plus" hidden role="dialog" aria-modal="true" aria-labelledby="panel-title"></section>
   <section id="rest" hidden></section>
 </body>
 </html>

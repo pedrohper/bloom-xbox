@@ -116,7 +116,7 @@ header{height:16.5vh;padding:0 3.5vw}
 html:not([data-page="1"]) footer{display:none}
 html[data-page="1"] nav{display:none}
 html[data-page="1"] header:after{content:"Biblioteca";grid-area:1/2;text-align:center;font:550 2.4vw Fredoka}
-#status:not(:empty){position:fixed;top:auto;bottom:1vh;right:2vw;width:auto;max-width:96vw;z-index:3;background:var(--panel);padding:.7vw 1.2vw;border-radius:1vw;box-shadow:var(--shadow);color:var(--ink)}
+#status:not(:empty){position:fixed;top:auto;bottom:1vh;right:2vw;width:auto;max-width:96vw;z-index:9;background:var(--panel);padding:.7vw 1.2vw;border-radius:1vw;box-shadow:var(--shadow);color:var(--ink)}
 #rail{position:absolute;inset:0;top:15vh;height:52vh}
 #rail .tile{position:absolute;left:5vw;top:50%;width:27vw;height:27vw;padding:1.1vw;border-radius:2.45vw;
  transform:translateY(-50%) translateX(var(--shift)) scale(.6852)}
@@ -130,6 +130,7 @@ html[data-page="1"] header:after{content:"Biblioteca";grid-area:1/2;text-align:c
 #rail [data-offset="0"]{transform:translateY(-50%);z-index:1}
 #caption{position:absolute;top:67.7vh;left:18.5vw;margin:0;transform:translateX(-50%);max-width:34vw;background:var(--panel);border-radius:1vw;box-shadow:var(--shadow);padding:.8vw 1.45vw}
 #caption strong{font-size:2vw}
+#home-actions{position:absolute;right:4vw;top:70vh;color:var(--soft);font-size:1.45vw}
 #caption small{display:none}
 #empty:not([hidden]) + #caption small{display:block}
 #caption:before{position:absolute;content:"";background:var(--panel);width:1.3vw;height:1.3vw;top:-.55vw;left:calc(50% - .65vw);transform:rotate(45deg)}
@@ -281,7 +282,7 @@ html[data-background="Por jogo"] body{background:radial-gradient(ellipse at 15% 
 #platforms .emblem small{font-size:1.04vw}
 #quick-find{grid-area:1/3;justify-self:end;margin-right:8vw;display:flex;align-items:center;gap:.5vw;color:var(--soft);font-size:1.4vw}
 html[data-page="1"] #quick-find{display:none}
-body:has(#browse:not([hidden]),#saves:not([hidden])) #status:not(:empty){bottom:10vh}
+body:has(#browse:not([hidden]),#saves:not([hidden]),#plus:not([hidden])) #status:not(:empty){bottom:10vh}
 #dock img{display:block;width:100%;height:100%}
 #player .party-avatar,#plus img[src="/party.svg"]{object-fit:contain;background:var(--panel);border-radius:50%;padding:.55vw}
 #plus[data-view="welcome"] img[src="/party.svg"]{padding:1.75vw;background:var(--canvas)}
