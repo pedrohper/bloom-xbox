@@ -48,7 +48,7 @@ def patches(root, files, title, key, options, variants):
     game = re.findall(r"^gametitle=(.+)$", body, re.M)
     require(len(game) == 1, "Título do patch ausente ou ambíguo")
     # The database sometimes omits spaces inside a franchise name.
-    actual = re.split(r"\s+(?:\(|NTSC-|[A-Z]{4}[-_])", game[0].strip(), 1)[0]
+    actual = re.split(r"\s+(?:\(|NTSC-|[A-Z]{4}[-_])", game[0].strip(), maxsplit=1)[0]
     require(actual.casefold().replace(" ", "") == title.casefold().replace(" ", ""),
             "Título do patch divergente")
     revision = re.search(r"\b(v\d+\.\d+)\b", game[0])
