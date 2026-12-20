@@ -37,7 +37,7 @@ main:has(#library:not([hidden]))>section:not(#library){display:none}
 }
 input::placeholder{color:#cad3ea;opacity:1}
 :focus-visible{outline:3px solid #79e5d8;outline-offset:3px}
-#tvStatus:empty{display:none}
+#tvStatus:empty{margin:0}
 #tvStatus:not(:empty){position:sticky;top:8px;padding:12px;background:#143b42;color:#b6fff2;border-radius:14px;box-shadow:0 4px 16px #08112266}
 #games button:focus-visible{outline-offset:1px}
 @media(hover:none){button:hover:not([aria-pressed=true]){background:#354161;color:inherit}}
