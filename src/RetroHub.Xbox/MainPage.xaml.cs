@@ -433,7 +433,7 @@ namespace RetroHub.Xbox
                 }
 
                 var path = request.AbsolutePath;
-                if (path == "/index.html" || path == "/app.css" || path == "/app.js" || path == "/plus.js" || path == "/launch.js" ||
+                if (path == "/index.html" || path == "/app.css" || path == "/app.js" || path == "/plus.js" || path == "/launch.js" || path == "/memories.js" ||
                     path == "/score.js" || path == "/party.svg" || path == "/profile.svg" || path == "/fredoka.woff2" || path == "/nunito.woff2")
                 {
                     var contentType = path.EndsWith(".svg", StringComparison.Ordinal) ? "image/svg+xml" :

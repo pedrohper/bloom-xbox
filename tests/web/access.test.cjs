@@ -4,6 +4,9 @@ const path = require("node:path");
 const {chromium} = require("playwright-core");
 
 const web = path.resolve(__dirname, "../../src/RetroHub.Xbox/Web");
+// Serve only what the native app serves, so a forgotten file fails here and not on the console.
+const served = new Set([...require("node:fs").readFileSync(path.join(web,"../MainPage.xaml.cs"),"utf8")
+  .matchAll(/path == "\/([\w.-]+\.(?:html|css|js|woff2|svg))"/g)].map(match=>match[1]));
 const systems = [{name:"SNES", games:[
   {id:0, key:"s|a", name:"Teste (USA)"},
   {id:1, key:"s|b", name:"Teste (Europe)"}
@@ -22,7 +25,7 @@ async function start(t, catalog=systems) {
   });
   await page.route("**/*", route => {
     const file = new URL(route.request().url()).pathname.slice(1);
-    return /^[\w.-]+\.(html|css|js|woff2|svg)$/.test(file)
+    return served.has(file)
       ? route.fulfill({path:path.join(web, file)}) : route.abort();
   });
   await page.addInitScript(() => {
