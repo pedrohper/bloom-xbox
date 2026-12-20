@@ -43,6 +43,13 @@ function abandonLaunch() {
   remember("pending-launch",null);
 }
 
+// A frozen emulator may never acknowledge. The answer normally lands within
+// milliseconds of the return, so a short wait keeps the result question.
+function launchUnanswered() {
+  const {acceptedAt,returnedAt} = pendingLaunch;
+  return !acceptedAt && !!returnedAt && Date.now() - returnedAt > 1500;
+}
+
 function dispatchResult(data) {
   const request = pendingLaunch;
   if (!request || request.profile !== profile || data.attempt !== request.attempt || data.id !== request.id) return;

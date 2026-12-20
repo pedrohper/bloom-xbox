@@ -31,7 +31,9 @@ namespace RetroHub.Xbox
         private bool active;
         private bool pageReady;
         private bool catalogLoaded;
-        private bool launching;
+        private Guid? launchAttempt;
+        private bool leftForLaunch;
+        private bool launching => launchAttempt.HasValue;
         private bool diagnosticsOpen;
         private int returnCount;
         private string returnedAttempt;
@@ -233,6 +235,13 @@ namespace RetroHub.Xbox
 
         private void UpdateInput()
         {
+            // LaunchUriAsync may never finish if the emulator freezes. Coming back releases the input.
+            if (!visible || !active) leftForLaunch = launching;
+            else if (leftForLaunch)
+            {
+                leftForLaunch = false;
+                launchAttempt = null;
+            }
             input.SetActive(visible && active);
             if (!visible || !active) StopAudio();
             Send("active", new JsonObject { ["active"] = JsonValue.CreateBooleanValue(visible && active) });
@@ -654,7 +663,8 @@ namespace RetroHub.Xbox
                 return;
             }
 
-            launching = true;
+            launchAttempt = attempt;
+            leftForLaunch = false;
             SendStatus("Saves compartilhados neste Xbox · Abrindo " + game.Name + "…");
             var emulator = LaunchLink.UsesXbsx2(game) ? "XBSX2" : "RetroArch";
             settings.TryGetValue(LastGame, out object previous);
@@ -692,14 +702,16 @@ namespace RetroHub.Xbox
             }
             finally
             {
-                if (saved && !launched)
+                // A newer launch owns the last game and the input lock.
+                var current = !launching || launchAttempt == attempt;
+                if (saved && !launched && current)
                 {
                     if (previous == null)
                         settings.Remove(LastGame);
                     else
                         settings[LastGame] = previous;
                 }
-                launching = false;
+                if (launchAttempt == attempt) launchAttempt = null;
             }
         }
 

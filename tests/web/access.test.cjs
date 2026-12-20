@@ -366,6 +366,26 @@ test("while native dispatch is pending even B and profile clicks cannot abandon 
   assert.deepEqual(await launches(),[0,0]);
 });
 
+test("returning from a game that never answered gives the controller back",async t=>{
+  const {page,press,send,launches} = await start(t);
+  await press("a");
+  await page.evaluate(()=>launchGame(all[0]));
+  const first = await attempt(page);
+  await send({type:"active",active:false});
+  await press("down");
+  await send({type:"active",active:true});
+  await press("down","left","a");
+  assert.equal(await page.locator("#plus").isVisible(),false,"waits briefly for a late answer");
+  await page.evaluate(()=>{pendingLaunch.returnedAt -= 2000;});
+  await press("down","left","a");
+  assert.equal(await page.locator("#plus").getAttribute("data-view"),"personal");
+  assert.match(await page.locator("#status").innerText(),/não respondeu/);
+  assert.equal(await read(page,"pending-launch"),null);
+  await send({type:"launched",id:0,attempt:first});
+  assert.equal(await page.locator("#plus").getAttribute("data-view"),"personal");
+  assert.equal((await launches()).length,1);
+});
+
 test("a party card cannot display or modify personal favorites, ratings or completion medals",async t=>{
   const {page,press} = await withExtras(t);
   await page.evaluate(()=>{

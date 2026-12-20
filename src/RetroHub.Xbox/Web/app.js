@@ -717,7 +717,10 @@ function dockInput(key) {
 function handleInput(key) {
   if (resetIdle()) return;
   if (pendingLaunch) {
-    if (!pendingLaunch.acceptedAt) return;
+    if (!pendingLaunch.acceptedAt) {
+      if (!launchUnanswered()) return;
+      notify("O jogo não respondeu. Se ele travou, feche o emulador antes de abrir outro.",true);
+    }
     // Continued navigation without leaving Bloom is not a return.
     abandonLaunch();
   }
