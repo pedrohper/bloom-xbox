@@ -165,11 +165,12 @@ function renderPanel() {
   let width=1, size=6;
   foot.textContent="↑ ↓  Escolher       A  Confirmar       B  Voltar";
   if (kind==="center") {
-    title("Central",profile);
-    hero(icon(avatar)); text("↑ na tela inicial troca de perfil.");
-    goto("Perfis","profiles"); add("Buscar e filtrar",()=>showPanel("filter",{}));
-    goto("Minha coleção","personal"); goto("Festa","party");
-    goto("Personalizar","style"); goto("Sistema e ajustes","network","Bloom Doctor");
+    title("Ajustes",profile);
+    hero(icon(avatar)); text("Os ajustes ficam neste perfil.");
+    goto("Perfis e avatar","profiles",profile); goto("Aparência","style",themes[prefs.theme]);
+    goto("Som e música","audio",styles.music||"Desligada"); goto("Sistema e SSD","network",all.length.toLocaleString("pt-BR")+" jogos");
+    goto("Bloom Doctor","doctor","Jogos com problema");
+    if(!partyContext())goto("Conquistas e retomada","resume");
   } else if (kind==="profiles" || kind==="welcome") {
     if(kind==="welcome"){
       width=profiles.length;
@@ -182,17 +183,23 @@ function renderPanel() {
     }
     if(kind==="profiles" && !selectedProfile())add("Editar meu avatar",()=>{closePanel();chooseAvatar("view");});
   } else if (kind==="style") {
-    title("Personalizar",profile); hero(icon(avatar)); text("As preferências ficam neste perfil.");
+    title("Aparência",profile); hero(icon(avatar)); text("As preferências ficam neste perfil.");
     foot.textContent="← →  Alterar       A  Avançar       B  Voltar";
+    const names=Object.values(themes);
+    cycle("Tema",names,themes[prefs.theme],v=>setPref("theme",Object.keys(themes)[names.indexOf(v)]));
     for(const [k,name,opts] of [
       ["accent","Destaque",["Menta","Uva","Oceano","Coral"]],
       ["background","Fundo",["Original","16 bits","Arcade","Noite","Minha foto","Por jogo"]],
-      ["contrast","Contraste",["Padrão","Alto"]],["size","Zoom do texto",["Padrão","Grande"]],
-      ["idle","Descanso",["Desligado","2 min","5 min","10 min"]],
-      ["music","Música ambiente",["Desligada","Automática","Easy Lemon","Clair de lune","SSD"]]
-    ]) cycle(name,opts,styles[k]||opts[0],v=>{setStyle(k,v);ambient();});
-    text("Automática toca Easy Lemon das 7h às 21h e Clair de lune à noite.");
-    text("No SSD, use wallpaper.jpg ou music.wav em BloomAvatars.");
+      ["contrast","Contraste",["Padrão","Alto"]],["size","Zoom do texto",["Padrão","Grande"]]
+    ]) cycle(name,opts,styles[k]||opts[0],v=>setStyle(k,v));
+    cycle("Animações",["Ativadas","Reduzidas"],prefs.motion?"Ativadas":"Reduzidas",v=>setPref("motion",v==="Ativadas"));
+    text("O tema Automático fica claro das 7h às 21h. Minha foto usa wallpaper.jpg em BloomAvatars.");
+  } else if (kind==="audio") {
+    title("Som e música",profile); hero(icon(avatar));
+    foot.textContent="← →  Alterar       A  Avançar       B  Voltar";
+    cycle("Sons da interface",["Ativados","Desativados"],prefs.sound?"Ativados":"Desativados",v=>setPref("sound",v==="Ativados"));
+    cycle("Música ambiente",["Desligada","Automática","Easy Lemon","Clair de lune","SSD"],styles.music||"Desligada",v=>{setStyle("music",v);ambient();});
+    text("Automática toca Easy Lemon das 7h às 21h e Clair de lune à noite. SSD toca music.wav de BloomAvatars.");
   } else if (kind==="filter") {
     title("Buscar e sortear","Ajuste com ← →");
     const found=filteredGames(data);
@@ -228,7 +235,7 @@ function renderPanel() {
     title(displayTitle(g.name),[g.system,g.year,genreOf(g),g.tags[0]?g.tags[0]+"P":"",g.developer].filter(Boolean).join("  ·  "));
     if(g.cover || g.square)hero(coverUrl(g,true));
     if(g.description)text(g.description);
-    text([g.core,rec.confirmed?rec.confirmed+" partidas":"",rec.rating?rec.rating+" / 5":""].filter(Boolean).join("  ·  "));
+    text([g.core,rec.confirmed?matches(rec.confirmed):"",rec.rating?rec.rating+" / 5":""].filter(Boolean).join("  ·  "));
     add(personal?"Jogar":"Abertura bloqueada",()=>launchGame(g),saveNotice());
     if(personal) {
       add(favorites.includes(g)?"Remover dos favoritos":"Favoritar",()=>{toggleFavorite(g);draw();renderPanel();});
@@ -353,7 +360,7 @@ function renderPanel() {
     if(state.challenge)text(state.challenge);
     if(party.url)goto("Placar e votação","score");
   } else if(kind==="network") {
-    title("Sistema",capacity||"Armazenamento local");
+    title("Sistema e SSD",capacity||"Armazenamento local");
     text(all.length.toLocaleString("pt-BR")+" jogos em "+systems.length+" plataformas");
     text(connectedParty?"Festa conectada":"Festa sem conexão confirmada");
     if(!partyContext()) {
@@ -362,11 +369,9 @@ function renderPanel() {
       text(sync?.online?"WebDAV · "+sync.matches+"/"+sync.total+" arquivos iguais ao último backup do Xbox · "+stamp(sync.checked):"WebDAV sem verificação recente");
       text("A comparação usa o backup, sem ler o console ao vivo.");
     }
-    add("Tema, sons e animações",()=>{closePanel();settingsInput("menu");});
-    add("Diagnóstico do Xbox",()=>{closePanel();post("diagnostics");});
+    cycle("Descanso de tela",["Desligado","2 min","5 min","10 min"],styles.idle||"Desligado",v=>setStyle("idle",v));
     add("Reler SSD",()=>{closePanel();rescan();});
-    goto("Bloom Doctor","doctor","Jogos e SSD");
-    if(!partyContext())goto("Conquistas e retomada","resume");
+    add("Diagnóstico do Xbox",()=>{closePanel();post("diagnostics");});
   } else if(kind==="doctor") {
     const problems=all.filter(g=>entryFor(g).failure||entryFor(g).issue);
     title("Bloom Doctor",problems.length+" jogos com pendências");
@@ -508,7 +513,7 @@ function resetIdle() {
   screen.hidden=true;screen.replaceChildren();
   const minutes=parseInt(styles.idle,10);
   if(playerChosen && !partyContext() && minutes && !document.hidden)idle=setTimeout(()=>{
-    if(trail.length || !avatars.hidden || !preferences.hidden || !diagnostics.hidden || !ready || document.hidden)return;
+    if(trail.length || !avatars.hidden || !diagnostics.hidden || !ready || document.hidden)return;
     const images=saved.flatMap(s=>s.history.filter(h=>h.thumb).map(h=>h.thumb));
     if(!images.length)return;
     let n=0;

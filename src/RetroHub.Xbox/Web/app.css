@@ -48,8 +48,8 @@ li.current{background:var(--selected);color:var(--tint)}
 #grid .art span{font-size:1.25vw}
 #selection{display:flex;justify-content:space-between;gap:1vw;align-items:center;margin-top:1.3vw}
 #position{flex:none}
-#diagnostics,#avatars,#preferences{position:fixed;inset:0;background:var(--veil);display:grid;place-items:center}
-#diagnostics div,#avatars>div,#preferences>div{background:var(--panel);width:76vw;border-radius:2vw;padding:2vw}
+#diagnostics,#avatars{position:fixed;inset:0;background:var(--veil);display:grid;place-items:center}
+#diagnostics div,#avatars>div{background:var(--panel);width:76vw;border-radius:2vw;padding:2vw}
 h2{color:var(--tint);font:550 2.45vw Fredoka}
 #details{white-space:pre-wrap;overflow-wrap:anywhere;margin:1vw 0}
 .art img{position:absolute;inset:0}
@@ -76,13 +76,8 @@ footer span:nth-child(2){margin-right:auto}
 #rail [data-offset="0"] .art span:after,#grid .current .art span:after{content:"Sem capa";color:var(--soft)}
 #grid .art span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
 #system-count{color:var(--soft);font-size:1.27vw;padding:.35vw 1vw}
-#preferences>div{width:43vw;box-shadow:var(--shadow);border:1px solid var(--edge);padding:2.3vw}
-#preferences ul{margin:1.75vw 0}
-#preferences li{display:flex;align-items:center;justify-content:space-between;padding:.72vw 1vw;margin:.6vw 0}
-#preferences b{color:var(--tint)}
-#preferences li.focused{background:var(--selected)}
-#preferences p,#avatars p,#diagnostics p{font-size:1.4vw;color:var(--soft)}
-#preferences,#avatars,#diagnostics{z-index:4}
+#avatars p,#diagnostics p{font-size:1.4vw;color:var(--soft)}
+#avatars,#diagnostics{z-index:4}
 #empty{position:absolute;top:39vh;left:50%;transform:translate(-50%,-50%);font:500 6vw Fredoka;color:var(--tint)}
 #status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 5vw}
 #last kbd{background:#ffd166}
@@ -97,7 +92,7 @@ footer span:nth-child(2){margin-right:auto}
 @media (prefers-reduced-motion:no-preference){
  html[data-motion="on"] #rail .tile{transition:transform 225ms cubic-bezier(.18,.83,.2,1),opacity 180ms,box-shadow 180ms}
  html[data-motion="on"] :is(#grid .tile,#options img,nav span,#systems li){transition:transform 135ms,background-color 145ms,box-shadow 140ms}
- html[data-motion="on"] :is(#preferences,#diagnostics,#avatars)>div,
+ html[data-motion="on"] :is(#diagnostics,#avatars)>div,
  html[data-motion="on"] main:not([hidden]){animation:rise .19s ease-out}
 }
 #empty.heart:before{width:5.3vw;height:4.8vw}
@@ -303,9 +298,8 @@ html[data-contrast="Alto"] :is(body,#plus,#browse,#saves){background:var(--canva
 html[data-contrast="Alto"] :is(#browse,#saves):before{display:none}
 html[data-contrast="Alto"] #dock button{color:var(--ink)}
 html[data-contrast="Alto"] .focused{outline-width:.42vw}
-html[data-size="Grande"] :is(#preferences li,#help p,nav span,#systems li){font-size:1.85vw}
-html[data-size="Grande"] :is(.plus-item small,.plus-head small,.plus-side p,#plus>p,#preferences p,
+html[data-size="Grande"] :is(#help p,nav span,#systems li){font-size:1.85vw}
+html[data-size="Grande"] :is(.plus-item small,.plus-head small,.plus-side p,#plus>p,
   #quick-find,#status,#home-actions,#details,#browse>p,#saves>p,#position,#platforms .game-preview small){font-size:1.65vw}
 html[data-size="Grande"] :is(#caption strong,#game-name){font-size:2.55vw}
-html[data-size="Grande"] #preferences>div{width:51vw}
 html[data-size="Grande"] footer{gap:1vw;font-size:1.6vw}

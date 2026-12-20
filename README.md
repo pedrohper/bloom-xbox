@@ -18,7 +18,7 @@ Na Home e na Biblioteca, Y abre o teclado. Em uma lista, LB amplia a busca para 
 
 Escolha o perfil ao abrir o Bloom. A inicia a edição selecionada na tela inicial, nas listas de jogos e nos resultados da busca. View abre a ficha para favoritar, ver detalhes ou registrar problemas. B volta. Se o SSD não aparecer, conecte-o e pressione A na tela inicial para tentar de novo.
 
-No teclado, use as setas, Enter ou Espaço para confirmar, Esc para voltar, F2 para a ficha e F10 para a Central. X e Y têm as mesmas funções do controle. Q e E equivalem a LB e RB. Page Up e Page Down mudam de página.
+No teclado, use as setas, Enter ou Espaço para confirmar, Esc para voltar, F2 para a ficha e F10 para os Ajustes. X e Y têm as mesmas funções do controle. Q e E equivalem a LB e RB. Page Up e Page Down mudam de página.
 
 ### Testes locais
 

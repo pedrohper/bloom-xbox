@@ -338,10 +338,12 @@ test("Festa hides screenshots, the album, save index metadata and resume actions
   const panel = page.locator("#plus");
   await press("rt");
   assert.doesNotMatch(await panel.innerText(),/Ver saves|Ver capturas/);
-  await press("menu","down","left","a");
+  await page.evaluate(()=>showPanel("personal"));
   assert.match(await panel.innerText(),/Minha coleção/);
   assert.doesNotMatch(await panel.innerText(),/Álbum de memórias/);
-  await press("menu","menu","down","down","down","down","down","a");
+  await press("menu","menu");
+  assert.doesNotMatch(await panel.innerText(),/retomada/);
+  await press("down","down","down","a");
   assert.match(await panel.innerText(),/Sistema/);
   assert.doesNotMatch(await panel.innerText(),/Índice de saves|WebDAV|retomada/);
 });
@@ -581,21 +583,42 @@ test("resuming the Xbox keeps the score but waits for fresh confirmation before 
   assert.match(await panel.innerText(),/Conectado/);
 });
 
-const personalize = ["menu","down","down","down","down","a"];
-const adjust = ["menu","down","down","down","down","down","a","a"];
-const musicRow = ["down","down","down","down","down"];
+const appearance = ["menu","down","a"];
+const music = ["menu","down","down","a"];
+const musicRow = ["down"];
 const soundtrack = page => page.evaluate(() => {
   const state = messages.filter(m=>m.type==="ambient").at(-1);
   return state.enabled ? state.track : "off";
 });
 const theme = page => page.locator("html").getAttribute("data-theme");
 
+test("settings never repeat a dock shortcut and keep every preference in one place", async t => {
+  const {page,press} = await start(t);
+  await press("a","menu");
+  const dock = await page.locator("#dock button").evaluateAll(list=>list.map(b=>b.getAttribute("aria-label")));
+  const names = () => page.locator("#plus .plus-item strong").allInnerTexts();
+  assert.equal(await page.locator("#panel-title").innerText(),"Ajustes");
+  assert.equal(dock.at(-1),"Ajustes");
+  const settings = await names();
+  assert.deepEqual(settings,["Perfis e avatar","Aparência","Som e música","Sistema e SSD","Bloom Doctor","Conquistas e retomada"]);
+  for (const name of dock) assert.ok(!settings.includes(name),name);
+  await press("down","a");
+  assert.deepEqual(await names(),["Tema","Destaque","Fundo","Contraste","Zoom do texto","Animações"]);
+  await press("up","up","up","up","up","up","down","down","down","down","down","right");
+  assert.equal(await page.locator("html").getAttribute("data-motion"),"on");
+  assert.equal((await read(page,"bloom-settings")).motion,true);
+  await press("b","down","a");
+  assert.deepEqual(await names(),["Sons da interface","Música ambiente"]);
+  await press("b","down","a");
+  assert.deepEqual(await names(),["Descanso de tela","Reler SSD","Diagnóstico do Xbox"]);
+});
+
 test("automatic theme and music follow the console clock at 07:00 and 21:00", async t => {
   const {page,press,send} = await start(t);
   await page.clock.install({time:new Date(2026,0,1,6,59,50)});
   await page.reload();
   await send({type:"catalog",systems,message:""});
-  await press("a",...personalize,...musicRow);
+  await press("a",...music,...musicRow);
   assert.equal(await theme(page),"dark");
   assert.equal(await soundtrack(page),"off");
   await press("right");
@@ -611,12 +634,12 @@ test("automatic theme and music follow the console clock at 07:00 and 21:00", as
 test("manual theme, music and muted effects survive a profile round trip independently", async t => {
   const {page,press,send} = await start(t);
   await page.clock.setFixedTime(new Date(2026,0,1,23));
-  await press("a",...adjust);
-  assert.match(await page.locator("#preferences .focused").innerText(),/Automático/);
-  await press("right","down","a","b");
+  await press("a",...appearance);
+  assert.match(await page.locator("#plus .focused").innerText(),/Automático/);
+  await press("right","menu",...music,"a","menu");
   assert.equal(await theme(page),"light");
   await page.evaluate(()=>{messages.length=0;});
-  await press(...personalize,...musicRow,"right","right");
+  await press(...music,...musicRow,"right","right");
   assert.equal(await soundtrack(page),"dia");
   assert.equal(await page.evaluate(()=>messages.some(m=>m.type==="sound")),false);
   await send({type:"active",active:false});
@@ -629,7 +652,7 @@ test("manual theme, music and muted effects survive a profile round trip indepen
   await press("up","a");
   assert.equal(await theme(page),"light");
   assert.equal(await soundtrack(page),"dia");
-  await press(...personalize,...musicRow,"right");
+  await press(...music,...musicRow,"right");
   assert.equal(await soundtrack(page),"noite");
   await press("right");
   assert.equal(await soundtrack(page),"ssd");
@@ -651,7 +674,7 @@ test("legacy SSD music and profile style wait for selection even on a fresh WebV
   await press("a");
   assert.equal(await soundtrack(page),"ssd");
   assert.equal(await page.locator("html").getAttribute("data-accent"),"Uva");
-  await press(...personalize,...musicRow);
+  await press(...music,...musicRow);
   assert.match(await page.locator("#plus .focused").innerText(),/SSD/);
 });
 
@@ -659,25 +682,23 @@ test("large text reaches settings and hints, high contrast suppresses wallpaper 
   const {page,press} = await start(t);
   const size = selector => page.locator(selector).first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize));
   const background = () => page.locator("body").evaluate(e=>getComputedStyle(e).backgroundImage);
-  await press("a",...personalize,"down","right","right","right","right");
+  await press("a",...appearance,"down","down","right","right","right","right");
   assert.match(await background(),/wallpaper/);
   const small = await size("#plus .plus-item small");
   const hint = await size("#plus>p");
-  const setting = await size("#preferences li");
   await press("down","right","down","right");
   assert.equal(await background(),"none");
   assert.ok(await size("#plus .plus-item small")>small);
   assert.ok(await size("#plus>p")>hint);
-  assert.ok(await size("#preferences li")>setting);
   await press("up","left");
   assert.match(await background(),/wallpaper/);
   await press("menu","up","down","a");
-  assert.equal(await size("#preferences li"),setting);
+  assert.equal(await page.locator("html").getAttribute("data-size"),"");
 });
 
 test("a missing track warns only its listener and switching profiles clears active audio", async t => {
   const {page,press,send} = await start(t);
-  await press("a",...personalize,...musicRow,"left");
+  await press("a",...music,...musicRow,"left");
   await send({type:"musicUnavailable",track:"ssd"});
   assert.match(await page.locator("#status").innerText(),/music.wav/);
   await press("menu","up","down","a");

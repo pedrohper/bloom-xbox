@@ -64,10 +64,8 @@ function move(key) {
   }
 }
 
-const preferences = document.querySelector("#preferences");
-const rows = Array.from(preferences.querySelectorAll("li"));
 const root = document.documentElement;
-let row = 0, ready = false, statusTimer, catalogVersion = 0;
+let ready = false, statusTimer, catalogVersion = 0;
 let playerChosen = false, windowActive = true;
 const themes = {auto:"Automático", light:"Claro", dark:"Escuro"};
 function readPrefs() {
@@ -86,10 +84,6 @@ function isDaytime() {
 function applyPrefs() {
   root.dataset.theme = prefs.theme === "auto" ? (isDaytime() ? "light" : "dark") : prefs.theme;
   root.dataset.motion = prefs.motion ? "on" : "off";
-  rows[0].lastElementChild.textContent = themes[prefs.theme];
-  rows[1].lastElementChild.textContent = prefs.sound ? "Ativados" : "Desativados";
-  rows[2].lastElementChild.textContent = prefs.motion ? "Ativadas" : "Reduzidas";
-  rows.forEach((item, i) => item.classList.toggle("focused", i === row));
 }
 applyPrefs();
 let lastMove = -Infinity;
@@ -110,37 +104,12 @@ function rescan() {
   notify("Lendo o SSD…", true);
   post("rescan");
 }
-function settingsInput(key) {
-  if (preferences.hidden) {
-    preferences.hidden = false;
-    row = 0;
-    sound("settings");
-  } else if (key === "menu" || key === "b") {
-    preferences.hidden = true;
-    sound("back");
-    return;
-  } else if (key === "up" || key === "down") {
-    row = (row + (key === "up" ? rows.length - 1 : 1)) % rows.length;
-    sound("move");
-  } else if (key === "a" || ((key === "left" || key === "right") && row < 3)) {
-    if (row === 0) {
-      const modes = Object.keys(themes);
-      prefs.theme = modes[(modes.indexOf(prefs.theme) + (key === "left" ? -1 : 1) + modes.length) % modes.length];
-    }
-    if (row === 1) { prefs.sound = !prefs.sound; ambient(); }
-    if (row === 2) prefs.motion = !prefs.motion;
-    sound("open");
-    if (row >= 3) {
-      preferences.hidden = true;
-      if (row === 3) chooseAvatar("view");
-      if (row === 4) rescan();
-      if (row === 5) post("diagnostics");
-      return;
-    }
-    try { localStorage.setItem(scoped("bloom-settings"), JSON.stringify(prefs)); }
-    catch { notify("Ajustes válidos só nesta sessão."); }
-  }
+function setPref(key, value) {
+  prefs[key] = value;
+  remember(scoped("bloom-settings"),prefs);
   applyPrefs();
+  ambient();
+  renderPanel();
 }
 
 const home = document.querySelector("#home");
@@ -389,7 +358,7 @@ function draw() {
   const empty = document.querySelector("#empty");
   empty.hidden = !!current;
   empty.textContent = !all.length ? "Conecte o SSD e pressione A para reler" :
-    page === 2 ? "Pressione X em um jogo para favoritar" : "A  Biblioteca     ·     Menu  Central     ·     ↑  Perfis";
+    page === 2 ? "Pressione X em um jogo para favoritar" : "A  Biblioteca     ·     Menu  Ajustes     ·     ↑  Perfis";
 
   const visible = new Map(Array.from(rail.children, card => [card.dataset.id, card]));
   const cards = [];
@@ -739,12 +708,12 @@ function handleInput(key) {
     return;
   }
   if (!ready) return;
-  if (avatars.hidden && preferences.hidden) {
+  if (avatars.hidden) {
     if (key === "menu") return showPanel("center");
     if (key === "view" && shortcut < 0 && currentGame() && (page !== 1 || area === "games")) return openCard(currentGame());
     if (key === "up" && shortcut < 0 && page !== 1) { sound("user"); return showPanel("profiles"); }
   }
-  if (!avatars.hidden || key === "view" && preferences.hidden) {
+  if (!avatars.hidden || key === "view") {
     const wasHidden=avatars.hidden, oldFocus=avatarRow+":"+choice;
     chooseAvatar(key);
     if (wasHidden) sound("user");
@@ -752,7 +721,6 @@ function handleInput(key) {
     else if (oldFocus!==avatarRow+":"+choice) sound(key==="lb"||key==="rb"?"tab":"move");
     return;
   }
-  if (key === "menu" || !preferences.hidden) return settingsInput(key);
   if (shortcut >= 0 && key !== "y" && key !== "lb" && key !== "rb") return dockInput(key);
   if (page !== 1 && key === "down") { shortcut = 3; sound("move"); return draw(); }
   if (key === "a" && !all.length) return rescan();
@@ -880,7 +848,7 @@ function keyboardInput(name, repeat) {
 // Keep focus on the active layer when a list is rebuilt or a panel closes.
 function syncFocus() {
   if (!ready) return;
-  const overlay = [panel(),diagnostics,avatars,preferences,help,saves,browse].find(el=>!el.hidden);
+  const overlay = [panel(),diagnostics,avatars,help,saves,browse].find(el=>!el.hidden);
   for (const el of document.body.children) {
     if (el !== statusLine) el.inert = !!overlay && el !== overlay;
   }
@@ -976,7 +944,7 @@ bridge.addEventListener("message", ({ data }) => {
 
 document.querySelector("footer").hidden = true;
 document.querySelector("#player").addEventListener("click", () => {
-  if (ready && !pendingLaunch && !trail.length && avatars.hidden && preferences.hidden && browse.hidden && saves.hidden && help.hidden && diagnostics.hidden)
+  if (ready && !pendingLaunch && !trail.length && avatars.hidden && browse.hidden && saves.hidden && help.hidden && diagnostics.hidden)
     showPanel("profiles", null, profiles.indexOf(profile));
   syncFocus();
 });
