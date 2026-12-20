@@ -59,7 +59,7 @@ function switchProfile(name) {
   cursor = 0;
   closePanel();
   draw();
-  if (!all.length) notify("Conecte o SSD e pressione A para reler.",true);
+  if (!all.length) notify(hintText("Conecte o SSD e pressione A para reler."),true);
   else if (selectedProfile()) showPanel("party");
   else notify(profile + " · " + saveNotice());
 }
@@ -143,6 +143,7 @@ function galaxyControls(game) {
     "RT  ·  Atirar estrelas", "Analógico direito  ·  Mover o ponteiro",
     "Analógico esquerdo  ·  Andar", "Y ou LB  ·  Câmera", "Menu  ·  Pausar"];
 }
+const padOrder=[["lt"],["lb"],["rb"],["rt"],["x"],["y"],["a"],["b"],["view"],["menu"],["left","←"],["right","→"],["up","↑"],["down","↓"]];
 function renderPanel() {
   const state=trail.at(-1), {kind,data}=state;
   const host=panel();
@@ -153,8 +154,9 @@ function renderPanel() {
   host.replaceChildren(head,side,list,foot);
   const actions=[];
   const add=(name,action,sub="",art="")=>actions.push({name,action,sub,art});
-  const title=(name,note="")=>head.append(label("h2",name),label("small",note));
+  const title=(name,note="")=>head.append(label("h2",name),hint(label("small",""),note));
   const text=(value)=>side.append(label("p",value));
+  const tip=(value)=>side.append(hint(label("p",""),value));
   const hero=(src)=>{const img=artwork(src);img.onerror=()=>img.remove();side.append(img);};
   const cover=g=>coverUrl(g);
   const gameRow=(g,note=g.system)=>actions.push({
@@ -162,8 +164,8 @@ function renderPanel() {
   });
   const goto=(name,key,sub="")=>add(name,()=>showPanel(key),sub);
   const cycle=(name,values,current,save)=>add(name,d=>save(values[(values.indexOf(current)+d+values.length)%values.length]),current===0?"Sem nota":String(current||"Todos"));
-  let width=1, size=6;
-  foot.textContent="↑ ↓  Escolher       A  Confirmar       B  Voltar";
+  let width=1, size=6, footer;
+  footer="↑ ↓  Escolher       A  Confirmar       B  Voltar";
   if (kind==="center") {
     title("Ajustes",profile);
     hero(icon(avatar)); text("Os ajustes ficam neste perfil.");
@@ -174,7 +176,7 @@ function renderPanel() {
   } else if (kind==="profiles" || kind==="welcome") {
     if(kind==="welcome"){
       width=profiles.length;
-      foot.textContent="← →   Escolher perfil　　A   Entrar";
+      footer="← →   Escolher perfil　　A   Entrar";
     }
     title("Quem vai jogar?", "Favoritos e histórico individuais");
     text("Os saves dos emuladores são compartilhados neste Xbox.");
@@ -184,7 +186,7 @@ function renderPanel() {
     if(kind==="profiles" && !selectedProfile())add("Editar meu avatar",()=>{closePanel();chooseAvatar("view");});
   } else if (kind==="style") {
     title("Aparência",profile); hero(icon(avatar)); text("As preferências ficam neste perfil.");
-    foot.textContent="← →  Alterar       A  Avançar       B  Voltar";
+    footer="← →  Alterar       A  Avançar       B  Voltar";
     const names=Object.values(themes);
     cycle("Tema",names,themes[prefs.theme],v=>setPref("theme",Object.keys(themes)[names.indexOf(v)]));
     for(const [k,name,opts] of [
@@ -194,9 +196,32 @@ function renderPanel() {
     ]) cycle(name,opts,styles[k]||opts[0],v=>setStyle(k,v));
     cycle("Animações",["Ativadas","Reduzidas"],prefs.motion?"Ativadas":"Reduzidas",v=>setPref("motion",v==="Ativadas"));
     text("O tema Automático fica claro das 7h às 21h. Minha foto usa wallpaper.jpg em BloomAvatars.");
+  } else if (kind==="pad") {
+    title("Controles","Botões na tela");
+    footer="← →  Alterar       A  Avançar       B  Voltar";
+    const names=Object.values(padLabels);
+    cycle("Botões na tela",names,padLabels[padChoice],v=>{
+      const choice=Object.keys(padLabels)[names.indexOf(v)];
+      remember("pad",choice);choosePad(choice);renderPanel();
+    });
+    add("Testar botões",()=>showPanel("padtest",{pressed:"",count:0}));
+    tip("LB / RB Recentes e favoritos");tip("X Favoritar　 Y Buscar");
+    tip("View Ficha　 Menu Ajustes");tip("LT / RT Mudar de página");
+    text(padModel?"Em uso: "+padModel:"Automático segue o controle que você apertar.");
+    text("Com adaptador, o Xbox vê um controle de Xbox. Nesse caso, escolha aqui.");
+  } else if (kind==="padtest") {
+    title("Testar botões","Cada botão acende ao apertar");
+    footer="B  duas vezes para sair";
+    for(const [key,name] of padOrder) {
+      const item=padNames.xbox[key]?hint(label("div",""),padNames.xbox[key]):label("div",name);
+      item.classList.toggle("lit",data.pressed===key);
+      list.append(item);
+    }
+    text(data.count?data.count+(data.count===1?" toque":" toques"):"Aperte qualquer botão.");
+    text("O analógico esquerdo acende as setas. O direito e os cliques não passam pelo Bloom.");
   } else if (kind==="audio") {
     title("Som e música",profile); hero(icon(avatar));
-    foot.textContent="← →  Alterar       A  Avançar       B  Voltar";
+    footer="← →  Alterar       A  Avançar       B  Voltar";
     cycle("Sons da interface",["Ativados","Desativados"],prefs.sound?"Ativados":"Desativados",v=>setPref("sound",v==="Ativados"));
     cycle("Música ambiente",["Desligada","Automática","Easy Lemon","Clair de lune","SSD"],styles.music||"Desligada",v=>{setStyle("music",v);ambient();});
     text("Automática toca Easy Lemon das 7h às 21h e Clair de lune à noite. SSD toca music.wav de BloomAvatars.");
@@ -213,11 +238,11 @@ function renderPanel() {
   } else if(kind==="keyboard") {
     title("Buscar",query+"▏");
     const found=filteredGames({...data,query});
-    if(data.scope) text("Nesta lista · LB para buscar em todos");
+    if(data.scope) tip("Nesta lista · LB para buscar em todos");
     text(found.length+" resultados"); for (const g of found.slice(0,4)) text(displayTitle(g.name));
     width=6;size=36;
     for(const ch of "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") add(ch,()=>{if(query.length<40)query+=ch;renderPanel();});
-    foot.textContent="A  Digitar      X  Apagar      RB  Espaço      Y  Aplicar      B  Cancelar";
+    footer="A  Digitar      X  Apagar      RB  Espaço      Y  Aplicar      B  Cancelar";
   } else if(kind==="results") {
     title("Resultados",data.length.toLocaleString("pt-BR")+" jogos");
     const game=data[state.index]; if(game && cover(game))hero(cover(game)); if(game) text(game.name);
@@ -256,8 +281,8 @@ function renderPanel() {
     if(data.cover || data.square)hero(cover(data));
     text(data.name);text(data.core||"");
     if(guide){
-      for(const line of guide) list.append(label("div",line));
-      foot.textContent="Mapeamento do SSD　　 B  Voltar";
+      for(const line of guide) list.append(hint(label("div",""),line));
+      footer="Mapeamento do SSD　　 B  Voltar";
     } else text(data.controls || "Consulte o mapeamento no menu do emulador.");
     text(data.description||"");add("Voltar",popPanel);
   } else if(kind==="personal") {
@@ -275,7 +300,7 @@ function renderPanel() {
     hero(icon(avatar));text(badges.filter(b=>b.count>=b.target).length+" de "+badges.length+" medalhas locais");
     text("Baseadas nas partidas confirmadas e nas suas marcações, independentes do RetroAchievements.");
     for(const b of badges)add((b.count>=b.target?"Conquistada · ":"")+b.name,()=>showPanel("history"),Math.min(b.count,b.target)+"/"+b.target+" "+b.unit);
-    foot.textContent="A  Retrospectiva       B  Voltar";
+    footer="A  Retrospectiva       B  Voltar";
   } else if(kind==="recommend"){
     const picks=suggest(all,records,favorites);
     title("Para você",profile);
@@ -299,7 +324,7 @@ function renderPanel() {
     const current=shown.getFullYear()===now.getFullYear() && shown.getMonth()===now.getMonth();
     if(state.month===undefined){state.month=shown.getTime();state.index=current?now.getDate()-1:0;}
     title(shown.toLocaleDateString("pt-BR",{month:"long",year:"numeric"}),"LB / RB muda o mês");
-    foot.textContent="Setas  Escolher dia       A  Ver partidas       B  Voltar";
+    footer="Setas  Escolher dia       A  Ver partidas       B  Voltar";
     size=31;width=7;
     list.style.setProperty("--lead",month.lead+1);
     for(const day of ["D","S","T","Q","Q","S","S"]){const name=label("b",day);name.setAttribute("aria-hidden","true");list.append(name);}
@@ -389,7 +414,7 @@ function renderPanel() {
     for(const issue of ["Tela preta","Controle","Lentidão","Fecha sozinho"])
       add(issue,()=>recordResult(data,issue));
     add("Sem confirmação",popPanel);
-    foot.textContent="A  Registrar resultado       B  Sair sem confirmar";
+    footer="A  Registrar resultado       B  Sair sem confirmar";
   } else if(kind==="report") {
     const g=data,r=entryFor(g);
     title("Bloom Doctor",g.name);
@@ -423,16 +448,16 @@ function renderPanel() {
   } else if(kind==="score") {
     drawScore(state,actions,title,text);
     head.lastElementChild.setAttribute("role","status");
-    foot.textContent=live?.room && !live.room.closed ?
+    footer=live?.room && !live.room.closed ?
       "LB / RB  Aba     ↑ ↓  Escolher     A  "+(state.tab?"Atualizar":"Ver")+"     B  Voltar" :
       "↑ ↓  Escolher     A  Confirmar     B  Voltar";
   }
   head.firstElementChild.id="panel-title";
   state.actions=actions;state.size=size;state.width=width;
   state.index=Math.max(0,Math.min(actions.length-1,state.index));
-  if(actions[state.index]?.game)foot.textContent="View / F2  Ficha       A  Jogar       B  Voltar";
+  if(actions[state.index]?.game)footer="View  Ficha       A  Jogar       B  Voltar";
   const start=Math.floor(state.index/size)*size;
-  if (!actions.length)list.append(label("p","Nada por aqui ainda. Pressione B para voltar."));
+  if (!actions.length)list.append(hint(label("p",""),"Nada por aqui ainda. Pressione B para voltar."));
   for(const [i,a] of actions.slice(start,start+size).entries()){
     const item=label("div","");item.className="plus-item";
     item.setAttribute("role","button");
@@ -443,11 +468,18 @@ function renderPanel() {
     item.append(label("strong",a.name));if(a.sub)item.append(label("small",a.sub));
     item.classList.toggle("focused",start+i===state.index);list.append(item);
   }
-  if(actions.length>size && kind!=="calendar")foot.textContent="LT / RT  Página     "+(state.index+1)+" / "+actions.length+"     "+foot.textContent;
+  if(actions.length>size && kind!=="calendar")footer="LT / RT  Página     "+(state.index+1)+" / "+actions.length+"     "+footer;
+  foot.append(hint(label("span",""),footer));
 }
 function panelInput(key) {
   const s=trail.at(-1);
   const previous=s.index;
+  if(s.kind==="padtest"){
+    if(key==="b" && s.data.pressed==="b"){sound("back");return popPanel();}
+    s.data.pressed=key;s.data.count++;
+    sound("move");
+    return renderPanel();
+  }
   if(s.kind==="welcome" && key!=="left" && key!=="right" && key!=="a")return;
   if(key==="b") {sound("back");return popPanel();}
   if(key==="menu")return closePanel();

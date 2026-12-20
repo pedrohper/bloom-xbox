@@ -26,6 +26,9 @@ namespace RetroHub.Xbox
         public GamepadInput() => timer.Tick += Poll;
 
         public event Action<string> Pressed;
+        public string Family { get; private set; } = "xbox";
+        public string Model { get; private set; } = "";
+        public string Hardware { get; private set; } = "";
         public bool Connected => Gamepad.Gamepads.Count > 0;
 
         public void SetActive(bool active)
@@ -70,9 +73,29 @@ namespace RetroHub.Xbox
                 var input = state.Read(button, ReadDirection(reading, state), now, pad == controller);
                 if (input == null || (key != null && button == null)) continue;
                 key = input;
+                if (pad != controller) Identify(pad);
                 controller = pad;
             }
             if (key != null) Pressed?.Invoke(key);
+        }
+
+        // Windows reports who made the controller. Without it, keep the Xbox names.
+        private void Identify(Gamepad pad)
+        {
+            Family = "xbox";
+            Model = Hardware = "";
+            try
+            {
+                var raw = RawGameController.FromGameController(pad);
+                if (raw == null) return;
+                Family = ControllerFamily.FromVendor(raw.HardwareVendorId);
+                Model = raw.DisplayName ?? "";
+                Hardware = raw.HardwareVendorId.ToString("X4") + ":" + raw.HardwareProductId.ToString("X4") + " " + Model;
+            }
+            catch (Exception)
+            {
+                // The name on screen is cosmetic. Input keeps working.
+            }
         }
 
         private static string ReadDirection(GamepadReading reading, ControllerState state)

@@ -299,7 +299,6 @@ function resume(id) {
   cursor = 0;
 }
 const dock = document.querySelector("#dock");
-const help = document.querySelector("#help");
 let shortcut = -1, returnPage = 0;
 function changePage(index) {
   shortcut = -1;
@@ -357,8 +356,8 @@ function draw() {
   document.querySelector("#home-actions").hidden = caption.hidden || shortcut >= 0;
   const empty = document.querySelector("#empty");
   empty.hidden = !!current;
-  empty.textContent = !all.length ? "Conecte o SSD e pressione A para reler" :
-    page === 2 ? "Pressione X em um jogo para favoritar" : "A  Biblioteca     ·     Menu  Ajustes     ·     ↑  Perfis";
+  hint(empty, !all.length ? "Conecte o SSD e pressione A para reler" :
+    page === 2 ? "Pressione X em um jogo para favoritar" : "A  Biblioteca     ·     Menu  Ajustes     ·     ↑  Perfis");
 
   const visible = new Map(Array.from(rail.children, card => [card.dataset.id, card]));
   const cards = [];
@@ -385,7 +384,7 @@ function draw() {
   caption.firstElementChild.classList.toggle("heart", favorites.includes(current));
   caption.lastElementChild.textContent = current ?
     [current.system, recent.includes(current) ? "Jogar novamente" : "", (cursor + 1) + " / " + shelf.length].filter(Boolean).join("  ·  ") :
-    page === 2 ? "Pressione X em um jogo para guardar aqui." : "Conecte o SSD e pressione A para procurar os jogos.";
+    hintText(page === 2 ? "Pressione X em um jogo para guardar aqui." : "Conecte o SSD e pressione A para procurar os jogos.");
 }
 const browse = document.querySelector("#browse");
 const saves = document.querySelector("#saves");
@@ -564,7 +563,7 @@ function paintBrowse() {
     if (!sidebar && pick === start+i) tile.classList.add("focused");
     return tile;
   }));
-  if (!list.length) platforms.append(label("p",category === 3 ? "Use X para favoritar um jogo." : "Sem jogos nesta categoria."));
+  if (!list.length) platforms.append(hint(label("p",""),category === 3 ? "Use X para favoritar um jogo." : "Sem jogos nesta categoria."));
 }
 function browseInput(key) {
   const group = groups[category];
@@ -637,7 +636,7 @@ function openSaves() {
   const summary = document.createElement("div");
   summary.append(label("strong",game.name),label("small",game.system+" · "+saveNotice()),
     label("small",(latest.device === "xbox" ? "Xbox" : latest.device === "switch" ? "Switch" : "Servidor") + " · " + stamp(latest.date)),
-    label("b",editions.length>1?"A   Escolher edição":"A   Abrir jogo"));
+    hint(label("b",""),editions.length>1?"A   Escolher edição":"A   Abrir jogo"));
   info.append(summary);
   const previous = document.createElement("aside");
   previous.append(label("small","Capturas anteriores"));
@@ -676,7 +675,7 @@ function dockInput(key) {
       case 1: return showPanel("filter",{players:selectedProfile()?2:0});
       case 2: return showPanel("personal");
       case 3: openBrowse(); break;
-      case 4: help.hidden = false; break;
+      case 4: return showPanel("pad");
       case 5: return showPanel("party");
       case 6: return showPanel("center");
     }
@@ -699,10 +698,6 @@ function handleInput(key) {
     return browseInput(key);
   }
   if (!saves.hidden) return savesInput(key);
-  if (!help.hidden) {
-    if (key === "a" || key === "b") { help.hidden = true; sound("back"); }
-    return;
-  }
   if (!diagnostics.hidden) {
     if (key === "b") post("closeDiagnostics");
     return;
@@ -834,12 +829,15 @@ function render() {
 }
 
 // Both native VirtualKey names and browser keys use the controller's action path.
-function keyboardInput(name, repeat) {
-  const key = {
+function keyboardKey(name) {
+  return {
     left:"left", right:"right", up:"up", down:"down", enter:"a", " ":"a", space:"a",
     escape:"b", back:"b", backspace:"b", x:"x", y:"y", f2:"view", f10:"menu",
     q:"lb", e:"rb", pageup:"lt", pagedown:"rt"
   }[name.toLowerCase().replace(/^arrow/, "")];
+}
+function keyboardInput(name, repeat) {
+  const key = keyboardKey(name);
   if (!key) return false;
   if (!repeat || ["up","down","left","right","lt","rt"].includes(key)) handleInput(key);
   return true;
@@ -848,7 +846,7 @@ function keyboardInput(name, repeat) {
 // Keep focus on the active layer when a list is rebuilt or a panel closes.
 function syncFocus() {
   if (!ready) return;
-  const overlay = [panel(),diagnostics,avatars,help,saves,browse].find(el=>!el.hidden);
+  const overlay = [panel(),diagnostics,avatars,saves,browse].find(el=>!el.hidden);
   for (const el of document.body.children) {
     if (el !== statusLine) el.inert = !!overlay && el !== overlay;
   }
@@ -861,7 +859,9 @@ function syncFocus() {
   target.focus({preventScroll:true});
 }
 window.addEventListener("keydown", event => {
-  if (event.altKey || event.ctrlKey || event.metaKey || !keyboardInput(event.key,event.repeat)) return;
+  if (event.altKey || event.ctrlKey || event.metaKey || !keyboardKey(event.key)) return;
+  usePad("keyboard");
+  keyboardInput(event.key,event.repeat);
   event.preventDefault();
   syncFocus();
 }, true);
@@ -933,9 +933,11 @@ bridge.addEventListener("message", ({ data }) => {
       details.textContent = data.details;
       break;
     case "keyboard":
+      usePad("keyboard");
       keyboardInput(data.key, data.repeat);
       break;
     case "input":
+      usePad(data.pad || "xbox", data.model);
       handleInput(data.key);
       break;
   }
@@ -944,8 +946,9 @@ bridge.addEventListener("message", ({ data }) => {
 
 document.querySelector("footer").hidden = true;
 document.querySelector("#player").addEventListener("click", () => {
-  if (ready && !pendingLaunch && !trail.length && avatars.hidden && browse.hidden && saves.hidden && help.hidden && diagnostics.hidden)
+  if (ready && !pendingLaunch && !trail.length && avatars.hidden && browse.hidden && saves.hidden && diagnostics.hidden)
     showPanel("profiles", null, profiles.indexOf(profile));
   syncFocus();
 });
+choosePad(readValue("pad", "auto"));
 post("ready");

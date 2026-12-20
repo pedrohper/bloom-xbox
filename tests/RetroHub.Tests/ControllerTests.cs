@@ -5,6 +5,15 @@ namespace RetroHub.Tests
 {
     public class ControllerTests
     {
+        [Theory]
+        [InlineData(0x054C, "playstation")]
+        [InlineData(0x057E, "nintendo")]
+        [InlineData(0x045E, "xbox")]
+        [InlineData(0x2DC8, "xbox")]
+        [InlineData(0, "xbox")]
+        public void ButtonNamesFollowTheControllerMaker(int vendor, string family) =>
+            Assert.Equal(family, ControllerFamily.FromVendor(vendor));
+
         [Fact]
         public void ReturningFromGameRequiresNeutralOnEachPad()
         {

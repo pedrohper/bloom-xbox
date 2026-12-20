@@ -56,9 +56,6 @@ h2{color:var(--tint);font:550 2.45vw Fredoka}
 .art .backdrop{object-fit:cover;filter:blur(.9vw) brightness(.65);transform:scale(1.25)}
 footer{display:flex;align-items:center;gap:1.8vw;margin:0 4vw;height:12vh;border-top:1px solid var(--edge);font-size:1.4vw}
 footer span:nth-child(2){margin-right:auto}
-#confirm kbd{background:var(--mint)}
-#favorite kbd{background:#a5caff}
-#back kbd{background:#ffa8ac}
 #avatars>div#avatar-box{width:88vw}
 #options{margin:1.1vw 0}
 #options section{display:flex;align-items:center;gap:1vw;padding:.45vw 0;opacity:.5}
@@ -80,7 +77,6 @@ footer span:nth-child(2){margin-right:auto}
 #avatars,#diagnostics{z-index:4}
 #empty{position:absolute;top:39vh;left:50%;transform:translate(-50%,-50%);font:500 6vw Fredoka;color:var(--tint)}
 #status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 5vw}
-#last kbd{background:#ffd166}
 #grid .focused{transform:scale(1.035)}
 #systems li{list-style:none}
 #systems li.current{font-weight:850}
@@ -141,9 +137,6 @@ html[data-page="1"] header:after{content:"Biblioteca";grid-area:1/2;text-align:c
 #dock button:nth-child(3){color:#388afa}
 #dock button:nth-child(4){color:#ffa917}
 #dock button:nth-child(5){color:#9772ff}
-#help{position:fixed;inset:0;z-index:4;background:var(--veil);display:grid;place-items:center}
-#help div{background:var(--panel);border-radius:2vw;padding:3vw;line-height:2.25;box-shadow:var(--shadow)}
-#help h2{margin-bottom:1vw}
 #empty{width:85vw;text-align:center;font-size:2.5vw}
 #options img{background:var(--edge)}
 #browse,#saves{position:fixed;inset:0;z-index:2;padding:3vh 3.3vw;overflow:hidden;
@@ -298,8 +291,30 @@ html[data-contrast="Alto"] :is(body,#plus,#browse,#saves){background:var(--canva
 html[data-contrast="Alto"] :is(#browse,#saves):before{display:none}
 html[data-contrast="Alto"] #dock button{color:var(--ink)}
 html[data-contrast="Alto"] .focused{outline-width:.42vw}
-html[data-size="Grande"] :is(#help p,nav span,#systems li){font-size:1.85vw}
+html[data-size="Grande"] :is(nav span,#systems li){font-size:1.85vw}
 html[data-size="Grande"] :is(.plus-item small,.plus-head small,.plus-side p,#plus>p,
   #quick-find,#status,#home-actions,#details,#browse>p,#saves>p,#position,#platforms .game-preview small){font-size:1.65vw}
 html[data-size="Grande"] :is(#caption strong,#game-name){font-size:2.55vw}
 html[data-size="Grande"] footer{gap:1vw;font-size:1.6vw}
+
+/* Cor por posição: cada família mostra o próprio nome do botão. */
+kbd{min-width:2.1vw;text-align:center}
+kbd[data-key="a"]{background:var(--mint)}
+kbd[data-key="b"]{background:#ffa8ac}
+kbd[data-key="x"]{background:#a5caff}
+kbd[data-key="y"]{background:#ffd166}
+html[data-pad="playstation"] kbd[data-key="a"]{background-color:#a5caff}
+html[data-pad="playstation"] kbd[data-key="x"]{background-color:#f3b5e0}
+html[data-pad="playstation"] kbd[data-key="y"]{background-color:var(--mint)}
+html[data-pad="nintendo"] kbd:is([data-key="a"],[data-key="b"],[data-key="x"],[data-key="y"]){background:#e6e9ef}
+#plus>p{white-space:pre}
+#plus[data-view="padtest"] .plus-list{display:grid;grid-template-columns:repeat(4,1fr);align-content:center;gap:1.4vw}
+#plus[data-view="padtest"] .plus-list div{display:grid;place-items:center;height:12vh;background:var(--panel);border-radius:1.2vw;font-size:2.4vw}
+#plus[data-view="padtest"] .plus-list kbd{font-size:2vw;padding:.3vw 1vw}
+#plus[data-view="padtest"] .lit{outline:.4vw solid var(--ring);background:var(--selected)}
+/* Símbolos do PlayStation desenhados: as fontes do pacote não têm esses sinais. */
+html[data-pad="playstation"] kbd:is([data-key="a"],[data-key="b"],[data-key="x"],[data-key="y"]){color:transparent;background-position:center;background-size:1.05em;background-repeat:no-repeat}
+html[data-pad="playstation"] kbd[data-key="a"]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23161b2e' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M4 4l12 12M16 4L4 16'/%3E%3C/svg%3E")}
+html[data-pad="playstation"] kbd[data-key="b"]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23161b2e' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3C/svg%3E")}
+html[data-pad="playstation"] kbd[data-key="x"]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23161b2e' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'%3E%3Crect x='3.5' y='3.5' width='13' height='13'/%3E%3C/svg%3E")}
+html[data-pad="playstation"] kbd[data-key="y"]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23161b2e' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M10 3l7.5 13h-15z'/%3E%3C/svg%3E")}

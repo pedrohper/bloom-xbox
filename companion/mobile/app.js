@@ -358,7 +358,7 @@ if(secure&&"serviceWorker" in navigator){
  navigator.serviceWorker.register("./sw.js").catch(()=>{
   el("installHelp").textContent="Não foi possível preparar a instalação. Reabra o Bloom com a rede disponível.";
  });
- if(!matchMedia("(display-mode: standalone)").matches&&!navigator.standalone)el("installHelp").textContent="Para instalar, use o menu do navegador e escolha Adicionar à tela de início.";
+ if(!matchMedia("(display-mode: standalone)").matches&&!navigator.standalone&&!navigator.userAgent.includes("BloomApp/"))el("installHelp").textContent="Para instalar, use o menu do navegador e escolha Adicionar à tela de início.";
 }
 window.addEventListener("beforeinstallprompt",event=>{
  event.preventDefault();

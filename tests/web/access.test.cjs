@@ -769,3 +769,42 @@ test("records show the longest session and ignore games missing from the SSD", a
   assert.match(content,/Jogo fora do SSD/);
   assert.match(content,/Dias seguidos[\s\S]*2/);
 });
+
+test("button names follow the controller in use, on fixed and rebuilt hints", async t => {
+  const {page, send, press} = await start(t);
+  const keys = selector => page.locator(selector+" kbd").allInnerTexts();
+  await send({type:"input", key:"right", pad:"playstation", model:"DualSense"});
+  assert.deepEqual(await keys("#plus>p"), ["✕"]);
+  await send({type:"input", key:"a", pad:"playstation"});
+  assert.deepEqual(await keys("footer"), ["Create","Options","L2","R2","△","○","□","✕"]);
+  // Picking up the Xbox controller repaints what is already on screen.
+  await send({type:"input", key:"right", pad:"xbox"});
+  assert.deepEqual(await keys("footer"), ["View","Menu","LT","RT","Y","B","X","A"]);
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await page.locator("#confirm kbd").textContent(), "Enter");
+  await press("right");
+  assert.equal(await page.locator("#confirm kbd").textContent(), "A");
+});
+
+test("the chosen button names survive a profile change and beat the adapter's report", async t => {
+  const {page, press} = await start(t);
+  await press("a","down","right","a");
+  assert.equal(await page.locator('#plus[data-view="pad"]').isVisible(), true);
+  await press("right","right","right");
+  assert.equal(await page.evaluate(()=>localStorage.getItem("pad")), '"nintendo"');
+  assert.deepEqual(await page.locator("#plus>p kbd").allInnerTexts(), ["B","A"]);
+  await press("b","up","up","right","a");
+  assert.equal(await page.locator("#confirm kbd").textContent(), "B");
+});
+
+test("the button test lights each press and only leaves with B twice", async t => {
+  const {page, press} = await start(t);
+  await press("a","down","right","a","down","a");
+  const lit = () => page.locator("#plus .lit").allInnerTexts();
+  for (const [key,name] of [["x","X"],["lt","LT"],["menu","Menu"],["up","↑"],["b","B"],["a","A"]]) {
+    await press(key);
+    assert.deepEqual(await lit(), [name]);
+  }
+  await press("b","b");
+  assert.equal(await page.locator('#plus[data-view="pad"]').isVisible(), true);
+});

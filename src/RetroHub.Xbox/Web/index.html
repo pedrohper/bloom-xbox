@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
   <title>bloom</title>
   <link rel="stylesheet" href="/app.css">
+  <script src="/pad.js" defer></script>
   <script src="/memories.js" defer></script>
   <script src="/plus.js" defer></script>
   <script src="/score.js" defer></script>
@@ -15,13 +16,13 @@
 <body>
   <header>
     <h1><button id="player" aria-label="Trocar perfil"><img src="/profile.svg" alt="Perfil local"></button></h1>
-    <nav><kbd>LB</kbd><span>Recentes</span><span>Favoritos</span><kbd>RB</kbd></nav>
-    <span id="quick-find"><kbd>Y</kbd> Buscar</span><time></time>
+    <nav><kbd data-key="lb">LB</kbd><span>Recentes</span><span>Favoritos</span><kbd data-key="rb">RB</kbd></nav>
+    <span id="quick-find"><kbd data-key="y">Y</kbd> Buscar</span><time></time>
   </header>
   <p id="status" role="status">Lendo o SSD…</p>
   <section id="home">
     <div id="rail"></div><div id="empty" hidden></div>
-    <div id="home-actions" hidden><kbd>View / F2</kbd> Ficha　　 <kbd>A</kbd> Jogar</div>
+    <div id="home-actions" hidden><kbd data-key="view">View</kbd> Ficha　　 <kbd data-key="a">A</kbd> Jogar</div>
     <div id="caption" hidden><strong></strong><small></small></div>
   </section>
   <div id="dock" role="group" aria-label="Atalhos" hidden>
@@ -33,20 +34,15 @@
     <button aria-label="Festa"><img src="/party.svg" alt=""></button>
     <button aria-label="Ajustes"><svg viewBox="0 0 24 24"><path d="M10 2h4l1 3 3-1 3 4-2 2v4l2 2-3 4-3-1-1 3h-4l-1-3-3 1-3-4 2-2v-4L3 8l3-4 3 1Z"/><circle cx="12" cy="12" r="3"/></svg></button>
   </div>
-  <section id="help" hidden><div><h2>Controles</h2>
-    <p>LB / RB　 Recentes e favoritos</p><p>↓　 Atalhos　 ↑　 Perfis</p>
-    <p>A　 Abrir ou jogar　　 B　 Voltar</p><p>X　 Favoritar　　 Y　 Buscar jogos</p>
-    <p>LT / RT　 Mudar de página na biblioteca</p>
-    <p>View　 Ficha ou avatar　　 Menu　 Ajustes</p></div></section>
   <section id="browse" hidden>
     <h2>Biblioteca</h2><div id="categories"></div>
     <div id="collection"><h3></h3><div id="platforms"></div></div>
-    <p><span id="browse-card" hidden><kbd>View / F2</kbd> Ficha　　 </span><kbd>Y</kbd> Buscar　　 <kbd>B</kbd> Voltar　　 <kbd>LT</kbd> <kbd>RT</kbd> Página　　 <kbd>A</kbd> <span id="browse-action">Abrir</span></p>
+    <p><span id="browse-card" hidden><kbd data-key="view">View</kbd> Ficha　　 </span><kbd data-key="y">Y</kbd> Buscar　　 <kbd data-key="b">B</kbd> Voltar　　 <kbd data-key="lt">LT</kbd> <kbd data-key="rt">RT</kbd> Página　　 <kbd data-key="a">A</kbd> <span id="browse-action">Abrir</span></p>
   </section>
   <section id="saves" hidden>
     <h2>Saves</h2><span id="saved-count"></span>
     <div id="cartridges"></div><div id="save-info"></div>
-    <p><span id="save-position"></span>　　 <kbd>B</kbd> Voltar　　 ← → Escolher jogo</p>
+    <p><span id="save-position"></span>　　 <kbd data-key="b">B</kbd> Voltar　　 ← → Escolher jogo</p>
   </section>
   <main>
     <aside aria-label="Sistemas">
@@ -61,24 +57,24 @@
     </section>
   </main>
   <footer>
-    <span><kbd>View / F2</kbd> Ficha</span>
-    <span><kbd>Menu</kbd> Ajustes</span>
-    <span id="jump"><kbd>LT</kbd> <kbd>RT</kbd> Página</span>
-    <span id="last"><kbd>Y</kbd> Buscar</span>
-    <span id="back"><kbd>B</kbd> Voltar</span>
-    <span id="favorite"><kbd>X</kbd> <b>Favoritar</b></span>
-    <span id="confirm"><kbd>A</kbd> <b>Jogar</b></span>
+    <span><kbd data-key="view">View</kbd> Ficha</span>
+    <span><kbd data-key="menu">Menu</kbd> Ajustes</span>
+    <span id="jump"><kbd data-key="lt">LT</kbd> <kbd data-key="rt">RT</kbd> Página</span>
+    <span id="last"><kbd data-key="y">Y</kbd> Buscar</span>
+    <span id="back"><kbd data-key="b">B</kbd> Voltar</span>
+    <span id="favorite"><kbd data-key="x">X</kbd> <b>Favoritar</b></span>
+    <span id="confirm"><kbd data-key="a">A</kbd> <b>Jogar</b></span>
   </footer>
   <section id="avatars" hidden aria-label="Escolher avatar">
     <div id="avatar-box"><h2>Escolha seu avatar</h2><div id="options"></div>
-      <p id="hint"></p><p><kbd>LB</kbd> <kbd>RB</kbd> Pular　<kbd>B</kbd> Cancelar　<kbd>A</kbd> Escolher</p>
+      <p id="hint"></p><p><kbd data-key="lb">LB</kbd> <kbd data-key="rb">RB</kbd> Pular　<kbd data-key="b">B</kbd> Cancelar　<kbd data-key="a">A</kbd> Escolher</p>
     </div>
   </section>
   <section id="diagnostics" aria-labelledby="diagnostic-title" hidden>
     <div>
       <h2 id="diagnostic-title">Diagnóstico</h2>
       <p id="details"></p>
-      <p><kbd>B</kbd> ou <kbd>Menu</kbd> Voltar</p>
+      <p><kbd data-key="b">B</kbd> ou <kbd data-key="menu">Menu</kbd> Voltar</p>
     </div>
   </section>
   <section id="plus" hidden role="dialog" aria-modal="true" aria-labelledby="panel-title"></section>

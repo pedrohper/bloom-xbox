@@ -433,7 +433,7 @@ namespace RetroHub.Xbox
                 }
 
                 var path = request.AbsolutePath;
-                if (path == "/index.html" || path == "/app.css" || path == "/app.js" || path == "/plus.js" || path == "/launch.js" || path == "/memories.js" ||
+                if (path == "/index.html" || path == "/app.css" || path == "/app.js" || path == "/plus.js" || path == "/launch.js" || path == "/memories.js" || path == "/pad.js" ||
                     path == "/score.js" || path == "/party.svg" || path == "/profile.svg" || path == "/fredoka.woff2" || path == "/nunito.woff2")
                 {
                     var contentType = path.EndsWith(".svg", StringComparison.Ordinal) ? "image/svg+xml" :
@@ -613,7 +613,8 @@ namespace RetroHub.Xbox
             }
             else
             {
-                Send("input", new JsonObject { ["key"] = JsonValue.CreateStringValue(key) });
+                Send("input", new JsonObject { ["key"] = JsonValue.CreateStringValue(key),
+                    ["pad"] = JsonValue.CreateStringValue(input.Family), ["model"] = JsonValue.CreateStringValue(input.Model) });
             }
         }
 
@@ -758,7 +759,7 @@ namespace RetroHub.Xbox
                 "USB: " + catalog.Unit,
                 "Sistemas: " + catalog.Systems.Count,
                 "Jogos: " + catalog.Games.Count,
-                "Controle: " + (input.Connected ? "conectado" : "não encontrado"),
+                "Controle: " + (input.Connected ? "conectado " + input.Hardware : "não encontrado"),
                 "Comando do último jogo: " + (last < 0 ? "nenhuma" :
                     Uri.UnescapeDataString(LaunchLink.Create(catalog.Drive, catalog.Games[last]).OriginalString)),
                 "Último erro: " + (nativeError ?? lastError ?? "nenhum")
