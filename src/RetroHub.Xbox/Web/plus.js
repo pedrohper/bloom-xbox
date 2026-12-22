@@ -236,7 +236,7 @@ function renderPanel() {
     for(const [key,name,opts] of [["system","Plataforma",systems.map(s=>s.name)],["genre","Gênero",[...new Set(all.map(genreOf))].sort()],["players","Mínimo de jogadores",[2,3,4,5,6,8]]])
       cycle(name,["",...opts],data[key]||"",v=>{data[key]=v;renderPanel();});
     add("Mostrar resultados",()=>{if(found.length)showPanel("results",found);},String(found.length));
-    add("Sortear jogo",()=>openCard(pickOne(found)));
+    {const owned=found.filter(g=>!g.wanted);if(owned.length)add("Sortear jogo",()=>openCard(pickOne(owned)));}
   } else if(kind==="keyboard") {
     title("Buscar",query+"▏");
     const found=filteredGames({...data,query});
@@ -263,7 +263,7 @@ function renderPanel() {
     if(g.cover || g.square)hero(coverUrl(g,true));
     if(g.description)text(g.description);
     text([g.core,rec.confirmed?matches(rec.confirmed):"",rec.rating?rec.rating+" / 5":""].filter(Boolean).join("  ·  "));
-    if(g.native)add("Onde jogar",()=>launchGame(g),"No Switch");
+    if(g.native)add(g.wanted?"Ver situação":"Onde jogar",()=>launchGame(g),g.wanted?"Na lista":"No Switch");
     else add("Jogar",()=>launchGame(g),personal?saveNotice():"Pede confirmação dos saves");
     if(g.mods)add("Mods deste jogo",()=>showPanel("mods",g),String(g.mods.length));
     if(personal) {
@@ -386,7 +386,7 @@ function renderPanel() {
     data.forEach((h,i)=>add(h.name||stamp(h.date),()=>{state.index=i;renderPanel();},h.name?stamp(h.date):"",h.thumb));
   } else if(kind==="party") {
     title("Festa","Abertura de jogos bloqueada para proteger os saves pessoais");
-    const pool=all.filter(g=>g.tags[0]>=2);
+    const pool=all.filter(g=>g.tags[0]>=2&&!g.wanted);
     if(party.qr){
       hero(party.qr);text("Veja o placar no Wi-Fi da casa. Para votar, peça o convite ao anfitrião.");
       text(party.url);text("O responsável organiza com o QR privado guardado fora da TV.");
@@ -431,11 +431,15 @@ function renderPanel() {
     footer="A  Registrar resultado       B  Sair sem confirmar";
   } else if(kind==="switchOnly") {
     const {lado}=data.native;
-    title("Joga no Switch",displayTitle(data.name));
+    title(data.wanted?"Na lista":"Joga no Switch",displayTitle(data.name));
     hero(cover(data));
-    text("Este jogo não roda no Xbox. Ligue o Switch na TV e escolha Jogar no Bloom dele.");
-    text("Lado "+(lado==="original"?"Original":"Desbloqueado")+", até "+data.native.jogadores+" pessoas.");
-    if(partyContext())text("Na Festa, marque quem ganhou pelo placar.");
+    if(data.wanted){
+      text("Este jogo de Switch ainda não foi comprado. Depois da compra, ele entra no sorteio e na Festa.");
+    } else {
+      text("Este jogo não roda no Xbox. Ligue o Switch na TV e escolha Jogar no Bloom dele.");
+      text("Lado "+(lado==="original"?"Original":"Desbloqueado")+", até "+data.native.jogadores+" pessoas.");
+    }
+    if(partyContext()&&!data.wanted)text("Na Festa, marque quem ganhou pelo placar.");
     add("Controles e dicas",()=>showPanel("details",data));
     add("Voltar",popPanel);
   } else if(kind==="sharedSaves") {

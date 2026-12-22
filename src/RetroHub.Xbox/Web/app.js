@@ -292,11 +292,11 @@ function separateMods() {
   all = systems.flatMap(s => s.games);
 }
 
-// Jogos comprados do Switch. O Xbox mostra a ficha e usa na Festa, mas quem abre é o Switch.
+// Jogos do Switch. O Xbox mostra a ficha e usa os comprados na Festa, mas quem abre é o Switch.
 // Ids negativos nunca coincidem com os do SSD, que o app nativo usa para abrir e achar capas.
 function nativeSystem() {
   return {name:"Nintendo Switch",games:window.NATIVOS.map((native,i) => ({
-    id:-1001-i, key:"Switch|"+native.titleId, name:native.nome, core:"Joga no próprio Switch",
+    id:-1001-i, key:"Switch|"+native.titleId, name:native.nome, core:native.comprado ? "Joga no próprio Switch" : "Na lista, ainda não comprado", wanted:!native.comprado,
     description:native.resumo, cover:true, native
   }))};
 }
@@ -426,7 +426,7 @@ function draw() {
   document.querySelector("#favorite").hidden = !selected || browsingSystems;
   document.querySelector("#favorite b").textContent = favorites.includes(selected) ? "Desfavoritar" : "Favoritar";
   document.querySelector("#confirm").hidden = !selected && all.length > 0;
-  action.textContent = !all.length ? "Reler SSD" : browsingSystems ? "Abrir" : selected?.native ? "Onde jogar" : "Jogar";
+  action.textContent = !all.length ? "Reler SSD" : browsingSystems ? "Abrir" : selected?.wanted ? "Ver situação" : selected?.native ? "Onde jogar" : "Jogar";
   if (page === 1) {
     render();
     gameName.classList.toggle("heart", favorites.includes(games()[gameIndex]));
@@ -595,7 +595,7 @@ function paintBrowse() {
   const group = groups[category];
   const list = group.items ?? group.games;
   document.querySelector("#browse-card").hidden = !group.games || sidebar || !list.length;
-  document.querySelector("#browse-action").textContent = group.games && !sidebar && list.length ? (list[pick]?.native ? "Onde jogar" : "Jogar") : "Abrir";
+  document.querySelector("#browse-action").textContent = group.games && !sidebar && list.length ? (list[pick]?.wanted ? "Ver situação" : list[pick]?.native ? "Onde jogar" : "Jogar") : "Abrir";
   if (!list.length) sidebar = true;
   pick = Math.max(0, Math.min(pick, list.length - 1));
   categories.replaceChildren(...groups.map((g,i) => {

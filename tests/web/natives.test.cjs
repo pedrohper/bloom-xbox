@@ -24,7 +24,25 @@ test("the purchased game joins the library, its series and the party pool", asyn
   assert.deepEqual(game.tags, [4, "Plataforma", [1]]);
   assert.match(game.cover, /^\/nativo\/010015100b514000\?/);
   assert.match(game.controls, /pula/);
-  assert.equal(await page.evaluate(() => all.filter(g => g.tags[0] >= 2).length), 1);
+  assert.equal(await page.evaluate(() => all.filter(g => g.tags[0] >= 2 && !g.wanted).length), 1);
+});
+
+test("a wished game shows its card, stays out of draws and never launches", async t => {
+  const {page, press, launches} = await open(t);
+  await press("a");
+  const wanted = await page.evaluate(() => all.filter(g => g.wanted).length);
+  assert.equal(wanted, await page.evaluate(() => window.NATIVOS.filter(g => !g.comprado).length));
+  assert.ok(wanted > 0);
+  await page.evaluate(() => openCard(all.find(g => g.wanted)));
+  assert.match(await page.locator("#plus").innerText(), /Ver situação[\s\S]*Na lista/);
+  await page.evaluate(() => launchGame(all.find(g => g.wanted)));
+  const text = await page.locator("#plus").innerText();
+  assert.match(text, /ainda não foi comprado/);
+  assert.doesNotMatch(text, /Lado Original/);
+  // O menu da Festa sorteia só entre os jogos que dá para jogar.
+  await page.evaluate(() => { profile = "Festa"; showPanel("party"); });
+  assert.match(await page.locator("#plus").innerText(), /Sortear multiplayer\s*1 jogos/);
+  assert.deepEqual(await launches(), []);
 });
 
 test("choosing it explains where to play and never launches", async t => {

@@ -35,9 +35,9 @@ for(const g of games){
 const serialized=JSON.stringify(index);
 if(Buffer.byteLength(serialized)>4194304)throw Error("Índice excede 4 MiB");
 fs.writeFileSync(output,serialized,{mode:0o600});
-// Os jogos comprados do Switch também entram no sorteio e na fila.
+// Só os jogos comprados do Switch entram no sorteio e na fila.
 const natives={};
 require("node:vm").runInNewContext(fs.readFileSync(path.join(__dirname,"../src/RetroHub.Xbox/Web/nativos.js"),"utf8"),{window:natives});
-const switchGames=natives.NATIVOS.map(g=>({title:g.nome,system:"Nintendo Switch",players:g.jogadores}));
+const switchGames=natives.NATIVOS.filter(g=>g.comprado).map(g=>({title:g.nome,system:"Nintendo Switch",players:g.jogadores}));
 fs.writeFileSync(path.join(dir,"catalog.json"),JSON.stringify([...games,...switchGames].map(({title,system,players})=>({title,system,players}))),{mode:0o600});
 console.log(Buffer.byteLength(serialized),Object.keys(index.tags).length,Object.keys(index.tips).length);
