@@ -352,6 +352,47 @@ function displayTitle(name) {
   return name.replace(/(?:\s*\((?:USA|Europe|Japan|World|US|EU|En|Fr|De|Es|It|Ja|Nl|Pt)(?:,\s*(?:USA|Europe|Japan|US|EU|En|Fr|De|Es|It|Ja|Nl|Pt))*\))+$/i, "").trim() || name;
 }
 
+// The home reads by columns: newest on the left, two games per column.
+const homeRows = 2, homeColumns = 5;
+const columnOf = index => Math.floor(index / homeRows);
+const rowOf = index => index % homeRows;
+function homeMove(index, count, key) {
+  if (key === "up") return rowOf(index) ? index - 1 : index;
+  if (key === "down") return rowOf(index) < homeRows - 1 ? Math.min(count - 1, index + 1) : index;
+  if (key === "left") return index >= homeRows ? index - homeRows : index;
+  if (columnOf(index) === columnOf(count - 1)) return index;
+  return Math.min(count - 1, index + homeRows);
+}
+function drawRail() {
+  const lastFirst = Math.max(0, columnOf(shelf.length - 1) + 1 - homeColumns);
+  const first = Math.max(0, Math.min(lastFirst, columnOf(cursor) - 2));
+  const from = Math.max(0, first - 1) * homeRows, to = (first + homeColumns + 1) * homeRows;
+  const previous = new Map(Array.from(rail.children, card => [card.dataset.id, card]));
+  const cards = shelf.slice(from, to).map((game, i) => {
+    const index = from + i, tile = previous.get(String(game.id)) ?? makeTile(game);
+    tile.style.setProperty("--column", columnOf(index) - first);
+    tile.style.setProperty("--row", rowOf(index));
+    tile.classList.toggle("focused", index === cursor && shortcut < 0);
+    return tile;
+  });
+  for (const card of previous.values()) if (!cards.includes(card)) card.remove();
+  for (const card of cards) if (!card.isConnected) rail.append(card);
+}
+// The name follows its game and never leaves the screen or reaches the dock.
+function placeCaption() {
+  const tile = rail.querySelector(".focused");
+  caption.classList.toggle("above", !!tile && rowOf(cursor) > 0);
+  if (!tile) return caption.style.removeProperty("left");
+  const {offsetLeft, offsetWidth} = tile;
+  const column = Number(tile.style.getPropertyValue("--column"));
+  const pitch = parseFloat(getComputedStyle(rail).getPropertyValue("--pitch")) * innerWidth / 100;
+  const center = offsetLeft + column * pitch + offsetWidth / 2, margin = innerWidth * .02;
+  const left = Math.max(margin, Math.min(center - caption.offsetWidth / 2, innerWidth - margin - caption.offsetWidth));
+  caption.style.left = left + "px";
+  caption.style.setProperty("--arrow", center - left + "px");
+}
+window.addEventListener("resize", () => { if (page !== 1) placeCaption(); });
+
 function draw() {
   library.hidden = page !== 1;
   home.hidden = page === 1;
@@ -383,25 +424,12 @@ function draw() {
   hint(empty, !all.length ? "Conecte o SSD e pressione A para reler" :
     page === 2 ? "Pressione X em um jogo para favoritar" : "A  Biblioteca     ·     Menu  Ajustes     ·     ↑  Perfis");
 
-  const visible = new Map(Array.from(rail.children, card => [card.dataset.id, card]));
-  const cards = [];
-  for (let offset = -1; offset <= 4; offset++) {
-    const game = shelf[shelf.length >= 6 ? (cursor + offset + shelf.length) % shelf.length : cursor + offset];
-    if (!game) continue;
-    const prior = visible.get(String(game.id));
-    const tile = prior && Math.abs(Number(prior.dataset.offset) - offset) <= 1 ? prior : makeTile(game);
-    tile.dataset.offset = offset;
-    tile.classList.toggle("focused", offset === 0 && shortcut < 0);
-    cards.push(tile);
-  }
-  if (rail.children.length !== cards.length || cards.some(card => !card.isConnected)) {
-    for (const card of visible.values()) if (!cards.includes(card)) card.remove();
-    for (const card of cards) if (!card.isConnected) rail.append(card);
-  }
+  drawRail();
   if (shortcut >= 0) {
     caption.firstElementChild.classList.remove("heart");
     caption.firstElementChild.textContent = dock.children[shortcut].getAttribute("aria-label");
     caption.lastElementChild.textContent = "";
+    placeCaption();
     return;
   }
   caption.firstElementChild.textContent = current ? current.name : (page === 2 ? "Sem favoritos ainda" : "Biblioteca vazia");
@@ -409,6 +437,7 @@ function draw() {
   caption.lastElementChild.textContent = current ?
     [current.system, recent.includes(current) ? "Jogar novamente" : "", (cursor + 1) + " / " + shelf.length].filter(Boolean).join("  ·  ") :
     hintText(page === 2 ? "Pressione X em um jogo para guardar aqui." : "Conecte o SSD e pressione A para procurar os jogos.");
+  placeCaption();
 }
 const browse = document.querySelector("#browse");
 const saves = document.querySelector("#saves");
@@ -749,7 +778,7 @@ function handleInput(key) {
   if (avatars.hidden) {
     if (key === "menu") return showPanel("center");
     if (key === "view" && shortcut < 0 && currentGame() && (page !== 1 || area === "games")) return openCard(currentGame());
-    if (key === "up" && shortcut < 0 && page !== 1) { sound("user"); return showPanel("profiles"); }
+    if (key === "up" && shortcut < 0 && page !== 1 && !rowOf(cursor)) { sound("user"); return showPanel("profiles"); }
   }
   if (!avatars.hidden || key === "view") {
     const wasHidden=avatars.hidden, oldFocus=avatarRow+":"+choice;
@@ -760,6 +789,10 @@ function handleInput(key) {
     return;
   }
   if (shortcut >= 0 && key !== "y" && key !== "lb" && key !== "rb") return dockInput(key);
+  if (page !== 1 && ["up","down","left","right"].includes(key) && shelf.length) {
+    const next = homeMove(cursor, shelf.length, key);
+    if (next !== cursor) { cursor = next; sound("move"); return draw(); }
+  }
   if (page !== 1 && key === "down") { shortcut = 3; sound("move"); return draw(); }
   if (key === "a" && !all.length) return rescan();
   if (page !== 1 && !shelf.length && key === "a") return openBrowse();
@@ -775,8 +808,6 @@ function handleInput(key) {
     else libraryInput(key);
   }
   else if (key === "b") changePage(0);
-  else if (key === "left" && shelf.length) cursor = shelf.length >= 6 ? (cursor + shelf.length - 1) % shelf.length : Math.max(0, cursor - 1);
-  else if (key === "right" && shelf.length) cursor = shelf.length >= 6 ? (cursor + 1) % shelf.length : Math.min(shelf.length - 1, cursor + 1);
   else if (key === "x") toggleFavorite(shelf[cursor]);
   else if (key === "a" && shelf[cursor]) launchGame(shelf[cursor]);
   if (before !== [page, cursor, area, gameIndex, systemIndex].join("/") && key !== "a" && key !== "b") {
