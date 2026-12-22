@@ -62,6 +62,7 @@ function switchProfile(name) {
   if (!all.length) notify(hintText("Conecte o SSD e pressione A para reler."),true);
   else if (selectedProfile()) showPanel("party");
   else notify(profile + " · " + saveNotice());
+  if (all.length) resumeQuestion();
 }
 function closePanel() {
   trail = [];
@@ -76,7 +77,7 @@ function showPanel(kind, data, index=0) {
   renderPanel();
 }
 function popPanel() {
-  trail.pop();
+  if (trail.pop()?.kind === "outcome") dismissResult();
   if (trail.length) renderPanel();
   else closePanel();
 }
@@ -425,6 +426,13 @@ function renderPanel() {
       add(issue,()=>recordResult(data,issue));
     add("Sem confirmação",popPanel);
     footer="A  Registrar resultado       B  Sair sem confirmar";
+  } else if(kind==="failed") {
+    const {game,message,doctor}=data;
+    title("O jogo não abriu",displayTitle(game.name));
+    text(message);
+    add("Tentar de novo",()=>{popPanel();launchGame(game,doctor);});
+    add("Ver no Bloom Doctor",()=>{popPanel();showPanel("report",game);});
+    add("Voltar",popPanel);
   } else if(kind==="report") {
     const g=data,r=entryFor(g);
     title("Bloom Doctor",g.name);

@@ -508,11 +508,13 @@ function setupExtras(raw, artRaw) {
       byGame.set(entry.name, { game, editions, history:[] });
     }
     const history = byGame.get(entry.name).history;
-    if (!history.some(v => v.date === entry.date || (v.thumb && v.thumb === entry.thumb))) {
+    const repeated = v => v.device === entry.device && (v.date === entry.date || (v.thumb && v.thumb === entry.thumb));
+    if (!history.some(repeated)) {
       history.push({ date:entry.date, device:entry.device, thumb:typeof entry.thumb === "string" && entry.thumb.startsWith("data:image/png;base64,") ? entry.thumb : null });
     }
   }
   saved = [...byGame.values()];
+  for (const { history } of saved) history.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
   slot = 0;
 }
 function modGroups(list) {
@@ -936,7 +938,7 @@ bridge.addEventListener("message", ({ data }) => {
       if (!playerChosen) {
         if (recoverLaunch(data.returnedAttempt)) refreshProfile();
         else showPanel("welcome", null, profiles.indexOf(profile));
-      }
+      } else resumeQuestion();
       ambient();
       resetIdle();
       break;

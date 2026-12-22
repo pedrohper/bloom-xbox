@@ -137,7 +137,8 @@ html[data-page="1"] header:after{content:"Biblioteca";grid-area:1/2;text-align:c
 #dock button:nth-child(3){color:#388afa}
 #dock button:nth-child(4){color:#ffa917}
 #dock button:nth-child(5){color:#9772ff}
-#empty{width:85vw;text-align:center;font-size:2.5vw}
+#empty{width:auto;max-width:85vw;text-align:center;font-size:2.5vw;padding:1.2vw 2.4vw;border-radius:1.6vw}
+#empty:focus{outline:.29vw solid var(--ring);outline-offset:.24vw}
 #options img{background:var(--edge)}
 #browse,#saves{position:fixed;inset:0;z-index:2;padding:3vh 3.3vw;overflow:hidden;
  background:radial-gradient(ellipse at 6% 78%,#00b4ee25,transparent 60%),radial-gradient(ellipse at 92% 5%,#ff767625,transparent 47%),var(--canvas)}
@@ -282,6 +283,7 @@ html[data-background="Por jogo"] body{background:radial-gradient(ellipse at 15% 
 #quick-find{grid-area:1/3;justify-self:end;margin-right:8vw;display:flex;align-items:center;gap:.5vw;color:var(--soft);font-size:1.4vw}
 html[data-page="1"] #quick-find{display:none}
 body:has(#browse:not([hidden]),#saves:not([hidden]),#plus:not([hidden])) #status:not(:empty){bottom:10vh}
+body:has(#plus:not([hidden])) #status:not(:empty){bottom:1vh}
 #dock img{display:block;width:100%;height:100%}
 #player .party-avatar,#plus img[src="/party.svg"]{object-fit:contain;background:var(--panel);border-radius:50%;padding:.55vw}
 #plus[data-view="welcome"] img[src="/party.svg"]{padding:1.75vw;background:var(--canvas)}

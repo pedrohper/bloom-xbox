@@ -56,7 +56,9 @@ function dispatchResult(data) {
   if (data.type === "launchFailed") {
     pendingLaunch = null;
     recordDispatch(request,"failed",data.message);
-    notify(data.message);
+    const game = gameByKey(request.key);
+    if (game) showPanel("failed",{game,message:data.message,doctor:request.doctor});
+    else notify(data.message);
     return;
   }
   if (data.type === "launched" && !request.acceptedAt) {
@@ -87,7 +89,22 @@ function promptOnReturn(request) {
   const game = gameByKey(request.key);
   if (!game || profile !== request.profile || selectedProfile()) return;
   notify("");
+  askResult(game,request);
+}
+
+// The question outlives Bloom until the player answers or dismisses it.
+function askResult(game,request) {
+  remember("pending-result",request);
   showPanel("outcome",{game,request});
+}
+function dismissResult() {
+  remember("pending-result",null);
+}
+function resumeQuestion() {
+  const request = readValue("pending-result",null);
+  if (!request || request.profile !== profile || selectedProfile()) return;
+  const game = gameByKey(request.key);
+  if (game) askResult(game,request);
 }
 
 // A fresh launch still asks for a player. A matching callback can recover

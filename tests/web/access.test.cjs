@@ -1,49 +1,16 @@
 const {test, before, after} = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
-const {chromium} = require("playwright-core");
+const {openBrowser, start:openApp} = require("./harness.cjs");
 
-const web = path.resolve(__dirname, "../../src/RetroHub.Xbox/Web");
-// Serve only what the native app serves, so a forgotten file fails here and not on the console.
-const served = new Set([...require("node:fs").readFileSync(path.join(web,"../MainPage.xaml.cs"),"utf8")
-  .matchAll(/path == "\/([\w.-]+\.(?:html|css|js|woff2|svg))"/g)].map(match=>match[1]));
 const systems = [{name:"SNES", games:[
   {id:0, key:"s|a", name:"Teste (USA)"},
   {id:1, key:"s|b", name:"Teste (Europe)"}
 ]}];
 let browser;
-before(async () => { browser = await chromium.launch({channel:"chrome"}); });
+before(async () => { browser = await openBrowser(); });
 after(async () => { await browser?.close(); });
 
-async function start(t, catalog=systems) {
-  const page = await browser.newPage({viewport:{width:1280,height:720}, reducedMotion:"reduce"});
-  const errors = [];
-  page.on("pageerror", error => errors.push(error.message));
-  t.after(async () => {
-    await page.close();
-    assert.deepEqual(errors, []);
-  });
-  await page.route("**/*", route => {
-    const file = new URL(route.request().url()).pathname.slice(1);
-    return served.has(file)
-      ? route.fulfill({path:path.join(web, file)}) : route.abort();
-  });
-  await page.addInitScript(() => {
-    window.messages = [];
-    const webview = new EventTarget();
-    webview.postMessage = message => messages.push(message);
-    window.chrome.webview = webview;
-    window.receive = data => webview.dispatchEvent(new MessageEvent("message", {data}));
-  });
-  await page.goto("https://retrohub.invalid/index.html");
-  const send = message => page.evaluate(data => receive(data), message);
-  const press = async (...keys) => {
-    for (const key of keys) await send({type:"input", key});
-  };
-  const launches = () => page.evaluate(() => messages.filter(m=>m.type==="launch").map(m=>m.id));
-  await send({type:"catalog", systems:catalog, message:catalog.length ? "" : "Sem SSD"});
-  return {page, press, send, launches};
-}
+const start = (t, catalog=systems) => openApp(browser, t, catalog);
 
 test("status does not dismiss the mandatory profile or allow a launch behind it", async t => {
   const {page, send, press, launches} = await start(t);
