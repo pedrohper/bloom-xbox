@@ -435,7 +435,7 @@ namespace RetroHub.Xbox
                 }
 
                 var path = request.AbsolutePath;
-                if (path == "/index.html" || path == "/app.css" || path == "/app.js" || path == "/plus.js" || path == "/launch.js" || path == "/memories.js" || path == "/pad.js" ||
+                if (path == "/index.html" || path == "/app.css" || path == "/app.js" || path == "/plus.js" || path == "/launch.js" || path == "/memories.js" || path == "/nativos.js" || path == "/pad.js" ||
                     path == "/score.js" || path == "/party.svg" || path == "/profile.svg" || path == "/fredoka.woff2" || path == "/nunito.woff2")
                 {
                     var contentType = path.EndsWith(".svg", StringComparison.Ordinal) ? "image/svg+xml" :
@@ -468,6 +468,19 @@ namespace RetroHub.Xbox
                     {
                         args.Response = sender.Environment.CreateWebResourceResponse(await icon.OpenReadAsync(), 200, "OK",
                              (avatar > 17 ? "Content-Type: image/jpeg" : "Content-Type: image/png") + "\r\nX-Content-Type-Options: nosniff");
+                        return;
+                    }
+                }
+                // Capas dos jogos comprados do Switch: ficam só no console, fora do pacote público.
+                if (path.StartsWith("/nativo/", StringComparison.Ordinal) &&
+                    System.Text.RegularExpressions.Regex.IsMatch(path.Substring(8), "^[0-9a-f]{16}\\z"))
+                {
+                    var folder = await ApplicationData.Current.LocalFolder.TryGetItemAsync("nativos") as StorageFolder;
+                    var cover = folder == null ? null : await folder.TryGetItemAsync(path.Substring(8) + ".webp") as StorageFile;
+                    if (cover != null && (await cover.GetBasicPropertiesAsync()).Size <= 4194304)
+                    {
+                        args.Response = sender.Environment.CreateWebResourceResponse(await cover.OpenReadAsync(), 200, "OK",
+                            "Content-Type: image/webp\r\nX-Content-Type-Options: nosniff\r\nCache-Control: private, max-age=300");
                         return;
                     }
                 }

@@ -20,6 +20,7 @@ function saveNotice() {
 
 function launchGame(game, doctor=false) {
   if (!playerChosen || !ready || pendingLaunch) return;
+  if (game.native) return showPanel("switchOnly",game);
   if (partyContext()) return showPanel("sharedSaves",game);
   dispatch(game,{doctor});
 }

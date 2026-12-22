@@ -10,7 +10,7 @@ const served = new Set([...require("node:fs").readFileSync(path.join(web,"../Mai
   .matchAll(/path == "\/([\w.-]+\.(?:html|css|js|woff2|svg))"/g)].map(match=>match[1]));
 const openBrowser = () => chromium.launch({channel:"chrome"});
 
-async function start(browser, t, catalog) {
+async function start(browser, t, catalog, {natives=false, extras}={}) {
   const page = await browser.newPage({viewport:{width:1280,height:720}, reducedMotion:"reduce"});
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -30,13 +30,15 @@ async function start(browser, t, catalog) {
     window.chrome.webview = webview;
     window.receive = data => webview.dispatchEvent(new MessageEvent("message", {data}));
   });
+  // Os jogos de Switch só entram nos testes que falam deles.
+  if (!natives) await page.addInitScript(() => { window.NATIVOS = []; });
   await page.goto("https://retrohub.invalid/index.html");
   const send = message => page.evaluate(data => receive(data), message);
   const press = async (...keys) => {
     for (const key of keys) await send({type:"input", key});
   };
   const launches = () => page.evaluate(() => messages.filter(m=>m.type==="launch").map(m=>m.id));
-  await send({type:"catalog", systems:catalog, message:catalog.length ? "" : "Sem SSD"});
+  await send({type:"catalog", systems:catalog, extras, message:catalog.length ? "" : "Sem SSD"});
   return {page, press, send, launches};
 }
 

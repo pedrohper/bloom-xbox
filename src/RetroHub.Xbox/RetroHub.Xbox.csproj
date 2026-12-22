@@ -55,6 +55,7 @@
     <Content Include="Web\launch.js" />
     <Content Include="Web\pad.js" />
     <Content Include="Web\memories.js" />
+    <Content Include="Web\nativos.js" />
     <Content Include="Web\move.wav" />
     <Content Include="Web\nunito-license.txt" />
     <Content Include="Web\nunito.woff2" />

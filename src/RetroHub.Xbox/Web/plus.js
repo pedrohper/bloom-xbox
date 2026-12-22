@@ -263,7 +263,8 @@ function renderPanel() {
     if(g.cover || g.square)hero(coverUrl(g,true));
     if(g.description)text(g.description);
     text([g.core,rec.confirmed?matches(rec.confirmed):"",rec.rating?rec.rating+" / 5":""].filter(Boolean).join("  ·  "));
-    add("Jogar",()=>launchGame(g),personal?saveNotice():"Pede confirmação dos saves");
+    if(g.native)add("Onde jogar",()=>launchGame(g),"No Switch");
+    else add("Jogar",()=>launchGame(g),personal?saveNotice():"Pede confirmação dos saves");
     if(g.mods)add("Mods deste jogo",()=>showPanel("mods",g),String(g.mods.length));
     if(personal) {
       add(favorites.includes(g)?"Remover dos favoritos":"Favoritar",()=>{toggleFavorite(g);draw();renderPanel();});
@@ -271,7 +272,7 @@ function renderPanel() {
       cycle("Avaliação",[0,1,2,3,4,5],rec.rating||0,rating=>updateRecord(g,{rating}));
     }
     add("Controles e detalhes",()=>showPanel("details",g));
-    if(personal)add("Bloom Doctor",()=>showPanel("report",g),rec.issue|| (rec.failure?"Falha ao abrir":"Compatibilidade"));
+    if(personal && !g.native)add("Bloom Doctor",()=>showPanel("report",g),rec.issue|| (rec.failure?"Falha ao abrir":"Compatibilidade"));
     const saveIndex=personal ? saved.findIndex(s=>s.game===g) : -1;
     if(saveIndex>=0) {
       const {history}=saved[saveIndex];
@@ -290,7 +291,9 @@ function renderPanel() {
     title(guide?"Controles e detalhes":"Detalhes",data.system);
     if(data.cover || data.square)hero(cover(data));
     text(data.name);text(data.core||"");
-    if(guide){
+    if(data.native){
+      for(const line of [data.controls,...data.native.dicas])list.append(label("div",line));
+    } else if(guide){
       for(const line of guide) list.append(hint(label("div",""),line));
       footer="Mapeamento do SSD　　 B  Voltar";
     } else text(data.controls || "Consulte o mapeamento no menu do emulador.");
@@ -426,6 +429,15 @@ function renderPanel() {
       add(issue,()=>recordResult(data,issue));
     add("Sem confirmação",popPanel);
     footer="A  Registrar resultado       B  Sair sem confirmar";
+  } else if(kind==="switchOnly") {
+    const {lado}=data.native;
+    title("Joga no Switch",displayTitle(data.name));
+    hero(cover(data));
+    text("Este jogo não roda no Xbox. Ligue o Switch na TV e escolha Jogar no Bloom dele.");
+    text("Lado "+(lado==="original"?"Original":"Desbloqueado")+", até "+data.native.jogadores+" pessoas.");
+    if(partyContext())text("Na Festa, marque quem ganhou pelo placar.");
+    add("Controles e dicas",()=>showPanel("details",data));
+    add("Voltar",popPanel);
   } else if(kind==="sharedSaves") {
     title("Jogar em grupo",displayTitle(data.name));
     text("O emulador usa uma pasta de saves só. Salvar por cima pode mudar o progresso de Pedro, Ronaldo e Gustavo.");
