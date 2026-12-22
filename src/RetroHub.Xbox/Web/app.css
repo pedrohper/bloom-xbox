@@ -255,7 +255,9 @@ html[data-tint="tone4"]{--game-tint:#de659547}
 html[data-tint="tone5"]{--game-tint:#e6aa3a48}
 html[data-background="Por jogo"] body{background:radial-gradient(ellipse at 15% 40%,var(--game-tint),transparent 70%),var(--canvas)}
 
-#player{display:block;background:none;border:none;border-radius:50%;cursor:pointer}
+#player{display:flex;align-items:center;gap:.9vw;background:none;border:none;border-radius:3vw;cursor:pointer;color:var(--ink)}
+#player-name{font:600 1.5vw Fredoka}
+#player-name:empty{display:none}
 #dock button:nth-child(6){color:#eb5999}
 #plus[data-view="welcome"]{
   grid-template:22vh 44vh 12vh 10vh / 1fr;

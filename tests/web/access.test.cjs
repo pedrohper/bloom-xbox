@@ -145,17 +145,18 @@ async function withExtras(t, catalog=cartridge) {
   return app;
 }
 
-test("Festa blocks launch from search, card, Doctor, library and Saves even after leaving the party panel", async t => {
+test("Festa asks before any launch from search, card, Doctor, library and Saves even after leaving the party panel", async t => {
   const {page,press,launches} = await withExtras(t);
   await press("right","right","right","a","b","y","y","a");
   assert.deepEqual(await launches(),[]);
-  assert.match(await page.locator("#status").innerText(), /Festa.*save/i);
-  await press("view","a");
+  assert.equal(await page.locator("#plus").getAttribute("data-view"),"sharedSaves");
+  await press("b","view","a","b");
   assert.doesNotMatch(await page.locator("#plus").innerText(),/Bloom Doctor/);
   assert.deepEqual(await launches(),[]);
   await press("menu","a","a","a");
   assert.deepEqual(await launches(),[]);
-  await press("rb","down","left","left","left","a","a");
+  await page.evaluate(()=>{closePanel();changePage(0);draw();});
+  await press("down","left","left","left","a","a");
   assert.equal(await page.locator("#saves").isVisible(),false);
   assert.match(await page.locator("#status").innerText(), /Festa.*save/i);
   assert.deepEqual(await launches(),[]);
@@ -167,11 +168,10 @@ test("a party pick from the phone cannot dispatch through a personal profile or 
   await press("a","down","right","right","a","down","down","down","a");
   await send({type:"partyState",state:{ranking:[],poll:{choices:[]},tally:[],selection:{title:"Teste",system:"SNES"}}});
   await press("a","a");
-  assert.equal(await page.locator('#plus[data-view="card"]').isVisible(),true);
+  assert.equal(await page.locator('#plus[data-view="sharedSaves"]').isVisible(),true);
   assert.deepEqual(await launches(),[]);
-  await press("rt");
+  await press("b","rt");
   assert.doesNotMatch(await page.locator("#plus").innerText(),/Ver saves|Ver capturas/);
-  assert.match(await page.locator("#status").innerText(), /Festa.*save/i);
 });
 
 test("personal launch warns about shared saves and preserves direct play", async t => {

@@ -173,6 +173,7 @@ function loadAvatar(available, index) {
   photo.classList.toggle("party-avatar", selectedProfile());
   photo.onerror = () => { photo.onerror = null; photo.src = icon(0); };
   photo.src = icon(avatar);
+  document.querySelector("#player-name").textContent = playerChosen ? profile : "";
 }
 function drawAvatarRows() {
   options.replaceChildren(...avatarShelf.map(group => {

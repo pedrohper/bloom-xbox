@@ -119,3 +119,43 @@ test("the empty home shows its focus with the Bloom ring", async t => {
   assert.equal(await page.evaluate(() => document.activeElement.id), "empty");
   assert.notEqual(await page.evaluate(() => getComputedStyle(document.querySelector("#empty")).outlineStyle), "auto");
 });
+
+const partyExtras = JSON.stringify({version:1, party:{url:"http://example.invalid"}, tags:{"s|Teste":[2]}, tips:{}, saves:[]});
+const partyGames = [{name:"SNES", games:[{id:0, key:"s|rom/Teste.zip", name:"Teste (USA)"}]}];
+async function partyCard(t) {
+  const app = await open(t, []);
+  await app.send({type:"catalog", systems:partyGames, message:"", extras:partyExtras});
+  await app.press("right", "right", "right", "a");
+  assert.equal(await view(app.page), "party");
+  await app.page.evaluate(() => openCard(all[0]));
+  return app;
+}
+test("a party game opens only after accepting the shared saves", async t => {
+  const {page, press, launches} = await partyCard(t);
+  await press("a");
+  assert.deepEqual(await launches(), []);
+  assert.equal(await view(page), "sharedSaves");
+  assert.match(await page.locator("#plus").innerText(), /progresso.*Pedro.*Ronaldo.*Gustavo/is);
+  assert.match(await page.evaluate(() => document.activeElement.textContent), /Voltar/);
+  await press("a");
+  assert.equal(await view(page), "card");
+  await press("a", "down", "a");
+  assert.deepEqual(await launches(), [0]);
+});
+test("a party launch never enters a personal history", async t => {
+  const {page, press, send} = await partyCard(t);
+  await press("a", "down", "a");
+  await send({type:"launched", id:0, attempt:await attempt(page)});
+  await send({type:"active", active:false});
+  await send({type:"active", active:true});
+  await press("a");
+  for (const key of ["sessions", "records", "recent", "Festa:sessions", "Festa:records"])
+    assert.equal(await read(page, key), null, key);
+});
+
+test("the home shows who is playing", async t => {
+  const {page, press} = await open(t, systems);
+  await press("right", "a");
+  assert.equal(await page.locator("#player-name").innerText(), "Ronaldo");
+  assert.equal(await page.locator("#player-name").isVisible(), true);
+});

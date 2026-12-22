@@ -20,21 +20,31 @@ function saveNotice() {
 
 function launchGame(game, doctor=false) {
   if (!playerChosen || !ready || pendingLaunch) return;
-  if (partyContext()) return notify(saveNotice());
+  if (partyContext()) return showPanel("sharedSaves",game);
+  dispatch(game,{doctor});
+}
+// Emulators have one save folder. Only an explicit answer may expose it to guests.
+function launchWithSharedSaves(game) {
+  if (!playerChosen || !ready || pendingLaunch) return;
+  dispatch(game,{party:true});
+}
+function dispatch(game,options) {
   sound("open");
-  notify(saveNotice());
-  const request = {id:game.id,key:game.key,profile,doctor,start:Date.now(),attempt:crypto.randomUUID()};
+  notify("Saves compartilhados neste Xbox");
+  const request = {id:game.id,key:game.key,profile,...options,start:Date.now(),attempt:crypto.randomUUID()};
   pendingLaunch = request;
   recordDispatch(request,"attempt");
   post("launch", {id:game.id,attempt:request.attempt});
 }
 
 function recordDispatch(request,outcome,failure) {
+  remember("pending-launch",pendingLaunch);
+  // A shared session belongs to nobody's history.
+  if (request.party) return;
   const prior = records[request.key] || {};
   records[request.key] = {...doctorRecord(prior,failure ?? prior.failure,Date.now()),outcome,
     attemptedAt:request.start,acceptedAt:request.acceptedAt,returnedAt:request.returnedAt};
   remember(scoped("records"),records);
-  remember("pending-launch",pendingLaunch);
   if (trail.at(-1)?.kind === "report") renderPanel();
 }
 
@@ -57,7 +67,7 @@ function dispatchResult(data) {
     pendingLaunch = null;
     recordDispatch(request,"failed",data.message);
     const game = gameByKey(request.key);
-    if (game) showPanel("failed",{game,message:data.message,doctor:request.doctor});
+    if (game) showPanel("failed",{game,message:data.message,request});
     else notify(data.message);
     return;
   }
@@ -87,7 +97,7 @@ function promptOnReturn(request) {
   pendingLaunch = null;
   recordDispatch(request,"returned");
   const game = gameByKey(request.key);
-  if (!game || profile !== request.profile || selectedProfile()) return;
+  if (!game || profile !== request.profile || selectedProfile() || request.party) return;
   notify("");
   askResult(game,request);
 }

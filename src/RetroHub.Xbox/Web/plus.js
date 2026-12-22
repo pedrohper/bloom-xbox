@@ -263,7 +263,7 @@ function renderPanel() {
     if(g.cover || g.square)hero(coverUrl(g,true));
     if(g.description)text(g.description);
     text([g.core,rec.confirmed?matches(rec.confirmed):"",rec.rating?rec.rating+" / 5":""].filter(Boolean).join("  ·  "));
-    add(personal?"Jogar":"Abertura bloqueada",()=>launchGame(g),saveNotice());
+    add("Jogar",()=>launchGame(g),personal?saveNotice():"Pede confirmação dos saves");
     if(g.mods)add("Mods deste jogo",()=>showPanel("mods",g),String(g.mods.length));
     if(personal) {
       add(favorites.includes(g)?"Remover dos favoritos":"Favoritar",()=>{toggleFavorite(g);draw();renderPanel();});
@@ -426,12 +426,22 @@ function renderPanel() {
       add(issue,()=>recordResult(data,issue));
     add("Sem confirmação",popPanel);
     footer="A  Registrar resultado       B  Sair sem confirmar";
+  } else if(kind==="sharedSaves") {
+    title("Jogar em grupo",displayTitle(data.name));
+    text("O emulador usa uma pasta de saves só. Salvar por cima pode mudar o progresso de Pedro, Ronaldo e Gustavo.");
+    text("Se o jogo pedir, use um espaço vazio. A partida não entra no histórico de ninguém.");
+    add("Voltar",popPanel);
+    add("Jogar com os saves compartilhados",()=>{popPanel();launchWithSharedSaves(data);});
   } else if(kind==="failed") {
-    const {game,message,doctor}=data;
+    const {game,message,request}=data;
     title("O jogo não abriu",displayTitle(game.name));
     text(message);
-    add("Tentar de novo",()=>{popPanel();launchGame(game,doctor);});
-    add("Ver no Bloom Doctor",()=>{popPanel();showPanel("report",game);});
+    add("Tentar de novo",()=>{
+      popPanel();
+      if(request.party)launchWithSharedSaves(game);
+      else launchGame(game,request.doctor);
+    });
+    if(!request.party)add("Ver no Bloom Doctor",()=>{popPanel();showPanel("report",game);});
     add("Voltar",popPanel);
   } else if(kind==="report") {
     const g=data,r=entryFor(g);
