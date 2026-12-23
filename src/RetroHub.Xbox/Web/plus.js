@@ -52,7 +52,6 @@ function switchProfile(name) {
   refreshProfile();
   ambient(true);
   resetIdle();
-  groups[3].games = favorites;
   subset = null;
   positions.fill(0);
   changePage(0);
@@ -63,6 +62,7 @@ function switchProfile(name) {
   else if (selectedProfile()) showPanel("party");
   else notify(profile + " · " + saveNotice());
   if (all.length) resumeQuestion();
+  if (!readValue("guideSeen",false)) openGuide();
 }
 function closePanel() {
   trail = [];
@@ -153,7 +153,8 @@ function renderPanel() {
   host.dataset.view=kind;
   const head=label("div",""), side=label("div",""), list=label("div",""), foot=label("p","");
   head.className="plus-head"; side.className="plus-side"; list.className="plus-list";
-  host.replaceChildren(head,side,list,foot);
+  // A ficha se redesenha sozinha para não recarregar as fotos a cada passo.
+  if(kind!=="card")host.replaceChildren(head,side,list,foot);
   const actions=[];
   const add=(name,action,sub="",art="")=>actions.push({name,action,sub,art});
   const title=(name,note="")=>head.append(label("h2",name),hint(label("small",""),note));
@@ -175,6 +176,11 @@ function renderPanel() {
     goto("Som e música","audio",styles.music||"Desligada"); goto("Sistema e SSD","network",all.length.toLocaleString("pt-BR")+" jogos");
     goto("Bloom Doctor","doctor","Jogos com problema");
     if(!partyContext())goto("Conquistas e retomada","resume");
+    add("Primeiros passos",openGuide);
+  } else if (kind==="guide") {
+    renderGuide(state,{title,side,list,add});
+  } else if (kind==="xboxOnly") {
+    xboxNotice(data,{title,text,add});
   } else if (kind==="profiles" || kind==="welcome") {
     if(kind==="welcome"){
       width=profiles.length;
@@ -233,7 +239,7 @@ function renderPanel() {
     text(found.length.toLocaleString("pt-BR")+" jogos");
     text("O sorteio usa todos os filtros ativos.");
     add("Nome do jogo",()=>{query=data.query||"";showPanel("keyboard",data);},data.query||"Digitar");
-    for(const [key,name,opts] of [["system","Plataforma",systems.map(s=>s.name)],["genre","Gênero",[...new Set(all.map(genreOf))].sort()],["players","Mínimo de jogadores",[2,3,4,5,6,8]]])
+    for(const [key,name,opts] of [["system","Plataforma",systems.map(s=>s.name)],["genre","Gênero",[...new Set(all.map(genreOf))].sort()],["players","Mínimo de jogadores",[2,3,4,5,6,7,8]]])
       cycle(name,["",...opts],data[key]||"",v=>{data[key]=v;renderPanel();});
     add("Mostrar resultados",()=>{if(found.length)showPanel("results",found);},String(found.length));
     {const owned=found.filter(g=>!g.wanted);if(owned.length)add("Sortear jogo",()=>openCard(pickOne(owned)));}
@@ -259,26 +265,30 @@ function renderPanel() {
     for(const game of data) add(game.key.split("|").slice(1).join("|"),()=>launchGame(game),game.core);
   } else if(kind==="card") {
     const g=data,personal=!partyContext(),rec=personal ? entryFor(g) : {};
-    title(displayTitle(g.name),g.original?["Mod de "+displayTitle(g.original.name),g.kind].filter(Boolean).join("  ·  "):[g.system,g.year,genreOf(g),g.tags[0]?g.tags[0]+"P":"",g.developer].filter(Boolean).join("  ·  "));
+    const button=(icon,name,action,toggle)=>actions.push({icon,name,action,toggle});
+    if(g.storeGame)button("store","Onde jogar",()=>launchGame(g));
+    else if(g.native)button(g.wanted?"bookmark":"controller",g.wanted?"Ver situação":"Onde jogar",()=>launchGame(g));
+    else button("play","Jogar",()=>launchGame(g));
+    if(g.mods)button("mods","Mods",()=>showPanel("mods",g));
+    const saveIndex=personal ? saved.findIndex(s=>s.game===g) : -1;
+    if(saveIndex>=0)button("cloudSave","Ver saves",()=>{closePanel();slot=saveIndex;openSaves();});
+    if(personal || !g.storeGame)button("more","Mais opções",()=>showPanel("more",g));
+    if(personal)button(favorites.includes(g)?"star":"starOutline","Favorito",()=>{toggleFavorite(g);draw();renderPanel();},favorites.includes(g));
+    state.actions=actions;state.size=actions.length;state.width=actions.length;
+    state.index=Math.max(0,Math.min(actions.length-1,state.index));
+    return drawDetails(host,g,actions,state.index,rec);
+  } else if(kind==="more") {
+    const g=data,personal=!partyContext(),rec=personal ? entryFor(g) : {};
+    title(displayTitle(g.name),"Mais opções");
     if(g.cover || g.square)hero(coverUrl(g,true));
-    if(g.description)text(g.description);
-    text([g.core,rec.confirmed?matches(rec.confirmed):"",rec.rating?rec.rating+" / 5":""].filter(Boolean).join("  ·  "));
-    if(g.native)add(g.wanted?"Ver situação":"Onde jogar",()=>launchGame(g),g.wanted?"Na lista":"No Switch");
-    else add("Jogar",()=>launchGame(g),personal?saveNotice():"Pede confirmação dos saves");
-    if(g.mods)add("Mods deste jogo",()=>showPanel("mods",g),String(g.mods.length));
     if(personal) {
-      add(favorites.includes(g)?"Remover dos favoritos":"Favoritar",()=>{toggleFavorite(g);draw();renderPanel();});
       cycle("Progresso",["Sem marca","Quero jogar","Jogando","Zerado"],rec.stage||"Sem marca",stage=>updateRecord(g,{stage}));
       cycle("Avaliação",[0,1,2,3,4,5],rec.rating||0,rating=>updateRecord(g,{rating}));
     }
-    add("Controles e detalhes",()=>showPanel("details",g));
-    if(personal && !g.native)add("Bloom Doctor",()=>showPanel("report",g),rec.issue|| (rec.failure?"Falha ao abrir":"Compatibilidade"));
-    const saveIndex=personal ? saved.findIndex(s=>s.game===g) : -1;
-    if(saveIndex>=0) {
-      const {history}=saved[saveIndex];
-      add("Ver saves",()=>{closePanel();slot=saveIndex;openSaves();},stamp(history[0].date));
-      if(history.some(h=>h.thumb))add("Ver capturas",()=>showPanel("album",history.filter(h=>h.thumb)));
-    }
+    if(!g.storeGame)add("Controles e detalhes",()=>showPanel("details",g));
+    if(personal && !g.native && !g.storeGame)add("Bloom Doctor",()=>showPanel("report",g),rec.issue|| (rec.failure?"Falha ao abrir":"Compatibilidade"));
+    const history=personal && saved.find(s=>s.game===g)?.history.filter(h=>h.thumb);
+    if(history?.length)add("Ver capturas",()=>showPanel("album",history));
   } else if(kind==="mods") {
     title("Mods de "+displayTitle(data.name),data.mods.length+(data.mods.length===1?" versão":" versões"));
     const mod=data.mods[state.index];
@@ -393,7 +403,7 @@ function renderPanel() {
     }
     else text("Conecte o SSD com o índice da festa para usar o celular.");
     add("Sortear multiplayer",()=>openCard(pickOne(pool)),pool.length+" jogos");
-    add("Escolher número de jogadores",()=>showPanel("filter",{players:2}));
+    add("Escolher número de jogadores",()=>showPanel("filter",{players:2,scope:pool}));
     add("Desafio surpresa",()=>{state.challenge=pickOne(["Quem vencer passa o controle.","Duplas trocam de parceiro a cada rodada.","Melhor de três, sem repetir personagem.","Quem perdeu escolhe a próxima pista."]);renderPanel();});
     if(state.challenge)text(state.challenge);
     if(party.url)goto("Placar e votação","score");
@@ -472,7 +482,7 @@ function renderPanel() {
       updateRecord(g,{tested:v,testedAt:Date.now(),issue:["Sem teste","Funciona"].includes(v)?null:v});
     });
     add("Testar de novo",()=>launchGame(g,true),saveNotice());
-    add("Controles e detalhes",()=>showPanel("details",g));
+    if(!g.storeGame)add("Controles e detalhes",()=>showPanel("details",g));
     add("Voltar",popPanel);
   } else if(kind==="audit") {
     title("Verificação local","Catálogo do SSD");
@@ -499,7 +509,8 @@ function renderPanel() {
   head.firstElementChild.id="panel-title";
   state.actions=actions;state.size=size;state.width=width;
   state.index=Math.max(0,Math.min(actions.length-1,state.index));
-  if(actions[state.index]?.game)footer="View  Ficha       A  Jogar       B  Voltar";
+  if(actions[state.index]?.game?.storeGame)footer="View  Ficha       A  Onde jogar       B  Voltar";
+  else if(actions[state.index]?.game)footer="View  Ficha       A  Jogar       B  Voltar";
   const start=Math.floor(state.index/size)*size;
   if (!actions.length && kind!=="padtest")list.append(hint(label("p",""),"Nada por aqui ainda. Pressione B para voltar."));
   for(const [i,a] of actions.slice(start,start+size).entries()){
@@ -524,6 +535,7 @@ function panelInput(key) {
     sound("move");
     return renderPanel();
   }
+  if(s.kind==="guide" && key==="b")return guideMove(s,-1);
   if(s.kind==="welcome" && key!=="left" && key!=="right" && key!=="a")return;
   if(key==="b") {sound("back");return popPanel();}
   if(key==="menu")return closePanel();
@@ -555,13 +567,15 @@ function panelInput(key) {
   }
   const item=s.actions[s.index];
   if (key==="view" && item?.game) return openCard(item.game);
-  if(item && (key==="a" || (item.action.length && ["left","right"].includes(key)))) {
+  if(item && (key==="a" || (s.kind!=="card" && item.action.length && ["left","right"].includes(key)))) {
     item.action(key==="left"?-1:1);
     const next=trail.at(-1);
     if(next && next!==s) sound(next.kind==="album"?"album":next.kind==="profiles"?"user":"open");
     return;
   }
   if(s.actions.length && ["lt","rt"].includes(key))s.index=Math.max(0,Math.min(s.actions.length-1,s.index+(key==="lt"?-s.size:s.size)));
+  // Os botões da ficha ficam lado a lado; cima e baixo também andam entre eles.
+  else if(s.kind==="card")s.index=Math.max(0,Math.min(s.actions.length-1,s.index+(key==="right"||key==="down"?1:key==="left"||key==="up"?-1:0)));
   else s.index=s.kind==="calendar" ? calendarMove(s.index,s.actions.length,key) :
     gridMove(s.index,s.actions.length,s.width,key);
   if(s.index!==previous)sound("move");

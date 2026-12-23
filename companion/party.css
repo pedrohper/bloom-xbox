@@ -1,18 +1,29 @@
-:root{color-scheme:dark;font:16px/1.45 system-ui;background:#14192c;color:#faf8f1}
-body{max-width:960px;margin:auto;padding:20px}
-header{display:flex;gap:12px;align-items:center;color:#79e5d8;font-size:1.25rem}
-header b{font-size:2rem;letter-spacing:-2px}
-main{display:grid;gap:16px;align-items:start}
-section{min-width:0;padding:22px;background:#222a43;border:1px solid #ffffff12;border-radius:24px;box-shadow:0 8px 24px #060a191a}
-h1,h2{font-size:1.32rem;line-height:1.18;margin:0 0 16px;letter-spacing:-.04em}
-p{color:#cbd3ec;overflow-wrap:anywhere}
-button,input,select{box-sizing:border-box;min-height:48px;padding:12px 15px;margin:4px 4px 4px 0;border:0;border-radius:14px;font:inherit;color:inherit;background:#354161;cursor:pointer}
+@font-face{font-family:Fredoka;src:url("/mobile/fredoka.woff2") format("woff2");font-weight:300 700;font-display:swap}
+@font-face{font-family:Nunito;src:url("/mobile/nunito.woff2") format("woff2");font-weight:200 1000;font-display:swap}
+/* As mesmas cores claras do Bloom no Switch: a festa muda de aparelho, não de cara. */
+:root{
+ color-scheme:light;
+ --ink:#2f3a42;--soft:#56636b;--panel:#fff;--field:#eef2f3;--line:#d5dee1;--teal:#52cdc7;--deep:#0c6b63;--warn:#8b3535;
+ font:500 16px/1.45 Nunito,system-ui,sans-serif;color:var(--ink);background:#f2f4f5;
+}
+body{max-width:960px;min-height:100dvh;box-sizing:border-box;margin:auto;padding:20px}
+html{background:radial-gradient(circle at 0 100%,#cfe8f5,#0000 60%),radial-gradient(circle at 100% 0,#fbdcdc,#0000 55%),#f2f4f5}
+header{display:flex;gap:12px;align-items:center;margin-bottom:20px;color:var(--soft);font:500 1.25rem Fredoka,Nunito,sans-serif}
+header b{font-size:2rem;font-weight:600;letter-spacing:-.03em;color:var(--deep)}
+main{display:grid;gap:20px;align-items:start}
+section{min-width:0;padding:24px;background:var(--panel);border-radius:26px;box-shadow:0 2px 10px #2b454b1c}
+h1,h2{font:550 1.4rem/1.2 Fredoka,Nunito,sans-serif;margin:0 0 16px}
+p{color:var(--soft);overflow-wrap:anywhere}
+button,input,select{box-sizing:border-box;min-height:48px;padding:12px 15px;margin:4px 4px 4px 0;border:2px solid #0000;border-radius:16px;font:inherit;font-weight:700;color:inherit;background:var(--field);cursor:pointer}
+input,select{font-weight:500;border-color:#7b888f;background:var(--panel)}
 input,select,#options button{width:100%;text-align:left}
-button[aria-pressed=true],button:hover{background:#77e0cf;color:#112235}
-button:disabled{opacity:.8;cursor:auto}
-#notice{color:#ffcd82}
+button[aria-pressed=true]{background:var(--deep);color:#fff}
+button:enabled:hover{border-color:var(--deep)}
+button:disabled{color:var(--soft);cursor:auto}
+button[aria-pressed=true]:disabled{color:#fff}
+#notice{color:var(--warn);font-weight:700}
 #votes{font-size:.92rem}
-#countdown{color:#79e5d8;font-size:1.1rem;font-variant-numeric:tabular-nums}
+#countdown{color:var(--deep);font-weight:700;font-size:1.1rem;font-variant-numeric:tabular-nums}
 #timing:not([hidden]){display:block;margin:12px 0 4px}
 #ranking li,#champions li{padding:6px 0}
 @media(min-width:760px){main{grid-template-columns:1fr 1fr}}
@@ -28,32 +39,32 @@ main:has(#library:not([hidden]))>section:not(#library){display:none}
 #games img{display:block;width:100%;aspect-ratio:1;border-radius:12px;margin-bottom:4px}
 #games:not(.squares) img{display:none}
 #games small{opacity:.85}
-#games:not(.squares)>article{padding:8px 0;border-bottom:1px solid #ffffff20}
+#games:not(.squares)>article{padding:8px 0;border-bottom:1px solid var(--line)}
 #more{margin-top:18px;width:100%}
 @media(max-width:520px){
- body{padding:12px} section{padding:15px}
+ body{padding:14px} section{padding:18px}
  #games.squares{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 10px}
  #games strong{font-size:.93rem;line-height:1.2}
 }
-input::placeholder{color:#cad3ea;opacity:1}
-:focus-visible{outline:3px solid #79e5d8;outline-offset:3px}
+input::placeholder{color:var(--soft);opacity:1}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 #tvStatus:empty{margin:0}
-#tvStatus:not(:empty){position:sticky;top:8px;padding:12px;background:#143b42;color:#b6fff2;border-radius:14px;box-shadow:0 4px 16px #08112266}
+#tvStatus:not(:empty){position:sticky;top:8px;padding:12px;background:#dcf5f2;color:#0f3532;border-radius:14px;box-shadow:0 4px 16px #2b454b33}
 #games button:focus-visible{outline-offset:1px}
-@media(hover:none){button:hover:not([aria-pressed=true]){background:#354161;color:inherit}}
+@media(hover:none){button:enabled:hover{border-color:#0000}}
 [hidden]{display:none!important}
 header{flex-wrap:wrap}
 button,li,summary{overflow-wrap:anywhere;max-width:100%}
-summary{cursor:pointer;min-height:48px;line-height:1.5;padding-top:14px;color:#79e5d8}
+summary{cursor:pointer;min-height:48px;line-height:1.5;padding-top:14px;color:var(--deep);font-weight:700}
 label{display:block;margin-top:12px}
 #connection{font-size:.9rem;font-variant-numeric:tabular-nums}
 #connection:empty,#notice:empty{display:none}
 #roomName,#destination,#mode p{margin-bottom:8px}
 #invite{font-size:.92rem;cursor:text}
-#draft{margin:16px 0;background:#44332b;border-radius:20px;padding:16px}
-#pending{margin-top:0;color:#ffe3ad}
+#draft{margin:16px 0;background:#fff0d6;border-radius:20px;padding:16px}
+#pending{margin-top:0;color:#6b4300}
 #members p,#queue p{margin-bottom:4px;color:inherit;font-weight:600}
-#join,#retry,#next,#reopen{background:#77e0cf;color:#112235}
+#join,#retry,#next,#reopen{background:var(--teal);color:#0f3532}
 #next{margin-top:14px}
 #members button,#queue button{font-size:.95rem}
 #events,#archives{padding-left:22px}

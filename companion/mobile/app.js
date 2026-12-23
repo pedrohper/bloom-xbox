@@ -206,7 +206,7 @@ el("enter").onclick=async()=>{
 function matching(){
  const q=fold(el("search").value.trim());
  const platform=el("platform").value,franchise=el("franchise").value;
- return games.filter(g=>(view!=="favorites"||favorites.has(g.id))&&(!platform||g.system===platform)&&
+ return games.filter(g=>(!Number(el("minimum").value)||g.players>=Number(el("minimum").value))&&(view!=="favorites"||favorites.has(g.id))&&(!platform||g.system===platform)&&
   (!franchise||g.franchise===franchise)&&(!q||g.query.includes(q)));
 }
 function tile(g){
@@ -234,7 +234,7 @@ function renderGames(append=false){
  if(!append)el("grid").replaceChildren();
  el("grid").append(...matches.slice(start,limit).map(tile));
  el("more").hidden=limit>=matches.length;
- const filtered=Boolean(el("search").value||el("franchise").value||el("platform").value);
+ const filtered=Boolean(Number(el("minimum").value)||el("search").value||el("franchise").value||el("platform").value);
  el("reset").hidden=!filtered;
  el("count").textContent=matches.length?matches.length.toLocaleString("pt-BR")+(matches.length===1?" jogo":" jogos"):
   filtered?"Sem resultados. Tente outro nome ou limpe os filtros.":view==="favorites"?"Abra um jogo e marque Favorito para vê-lo aqui.":"A biblioteca está vazia.";
@@ -263,11 +263,12 @@ function render(){
  if(index>=0)focusNear(active.dataset.id,index);
 }
 function resetFilters(){
+ el("minimum").value="0";
  el("search").value=el("platform").value=el("franchise").value="";
  limit=24;render();
 }
 for(const id of tabs)el(id).onclick=()=>{view=id;resetFilters();};
-el("search").oninput=el("platform").onchange=el("franchise").onchange=()=>{limit=24;render();};
+el("minimum").onchange=el("search").oninput=el("platform").onchange=el("franchise").onchange=()=>{limit=24;render();};
 el("more").onclick=()=>{limit+=24;renderGames(true);};
 el("reset").onclick=()=>{resetFilters();el("search").focus();};
 
@@ -277,7 +278,7 @@ function focusNear(id,index){
 }
 function updateCard(){
  el("star").setAttribute("aria-pressed",String(favorites.has(activeGame.id)));
- el("roomState").textContent=me.room.closed?"A sala está encerrada.":"A sugestão aparece na TV. O jogo é aberto manualmente.";
+ el("roomState").textContent=me.room.closed?"A sala está encerrada.":activeGame.system==="Xbox Series"?"Salve antes de voltar ao modo normal do Xbox. O console reinicia ao trocar de modo.":"A sugestão aparece na TV. O jogo é aberto manualmente.";
  for(const id of ["clear","enqueue","suggest"])el(id).disabled=me.room.closed;
 }
 function openGame(g,button){

@@ -56,6 +56,17 @@
     <Content Include="Web\pad.js" />
     <Content Include="Web\memories.js" />
     <Content Include="Web\nativos.js" />
+    <Content Include="Web\lojas.js" />
+    <Content Include="Web\icons.js" />
+    <Content Include="Web\store.js" />
+    <Content Include="Web\genres.js" />
+    <Content Include="Web\details.js" />
+    <Content Include="Web\details.css" />
+    <Content Include="Web\logo-xbox.svg" />
+    <Content Include="Web\logo-switch.svg" />
+    <Content Include="Web\mark-xbox.svg" />
+    <Content Include="Web\mark-switch.svg" />
+    <Content Include="Web\guide.js" />
     <Content Include="Web\move.wav" />
     <Content Include="Web\nunito-license.txt" />
     <Content Include="Web\nunito.woff2" />

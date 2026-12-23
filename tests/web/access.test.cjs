@@ -71,9 +71,9 @@ test("A launches directly from results, a failure leaves the selection ready to 
   assert.deepEqual(await launches(), [1,1]);
 });
 
-test("the game preview in Todos offers View and opens the highlighted game with A", async t => {
+test("the game preview in Biblioteca completa offers View and opens the highlighted game with A", async t => {
   const {page, press, launches} = await start(t);
-  await press("a","a","left","up","right","right","view");
+  await press("a","a","left","up","up","right","right","view");
   assert.equal(await page.locator('#plus[data-view="card"]').isVisible(), true);
   await press("b","a");
   assert.deepEqual(await launches(), [1]);
@@ -91,7 +91,7 @@ test("no results warning is painted above the search keyboard", async t => {
 
 test("the preview shows the region before launch even if two games have the same short title", async t => {
   const {page, press, send} = await start(t);
-  await press("a","a","left","up","right","right");
+  await press("a","a","left","up","up","right","right");
   assert.match(await page.locator("#platforms .focused").innerText(), /Europe/);
   await press("a");
   await send({type:"launched",id:1,attempt:await attempt(page)});
@@ -108,9 +108,9 @@ for (const index of [0,1]) {
   test("removing favorite " + index + " refreshes the cover and A uses the remaining game", async t => {
     const {page, press, launches} = await start(t);
     await page.evaluate(()=>localStorage.setItem("favorites", JSON.stringify(["s|a","s|b"])));
-    await press("a","a","left","down","down","right");
+    await press("a","a","left","up","right");
     if (index) await press("right");
-    await press("view","down","a","b");
+    await press("view","down","down","a","b");
     assert.equal(await page.locator("#platforms .game-preview").count(),1);
     assert.match(await page.locator("#platforms .focused").innerText(), index ? /USA/ : /Europe/);
     await press("a");
@@ -121,7 +121,7 @@ for (const index of [0,1]) {
 test("removing the last favorite returns focus to the category and A has no target", async t => {
   const {page, press, launches} = await start(t);
   await page.evaluate(()=>localStorage.setItem("favorites", JSON.stringify(["s|a"])));
-  await press("a","a","left","down","down","right","view","down","a","b");
+  await press("a","a","left","up","right","view","down","down","a","b");
   assert.equal(await page.locator("#platforms .game-preview").count(),0);
   assert.match(await page.evaluate(()=>document.activeElement.textContent), /Favoritos/);
   await press("a","view");
@@ -137,7 +137,7 @@ const extraData = {
   saves:[{name:"s|Teste",date:"2026-01-02",thumb:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+xz6QAAAAASUVORK5CYII="}],
   asOf:"2026-01-02"
 };
-const doctorKeys = ["down","down","down","down","down","a"];
+const doctorKeys = ["down","a","down","down","down","a"];
 
 async function withExtras(t, catalog=cartridge) {
   const app = await start(t, catalog);
@@ -787,7 +787,7 @@ test("a mod opens from the original card and launches its own file", async t => 
   await press("down","a");
   assert.equal(await page.locator("#panel-title").textContent(), "Mods de Mario");
   await press("a");
-  assert.match(await page.locator("#plus .plus-head").textContent(), /Mario em dupla.*Mod de Mario.*Coop/);
+  assert.match(await page.locator("#plus .details").textContent(), /Mario em dupla.*Mod de Mario.*Coop/);
   await press("a");
   assert.deepEqual(await launches(), [1]);
 });

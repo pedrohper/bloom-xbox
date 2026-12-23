@@ -69,6 +69,7 @@ export function snapshot(s,auth,now,screen=false){
  const r=s.room,hide=r.closed&&!auth.host;
  const room={id:r.id,revision:r.revision,closed:r.closed,target:r.target,
   members:hide?[]:r.members.map(({id,name,icon})=>({id,name,icon})),
+  ...(r.game?.system==="Xbox Series"&&!hide?{game:r.game}:{}),
   queue:hide?[]:r.queue,history:hide?[]:r.history.slice(0,50),undoable:!r.closed&&!!r.undo};
  const {id,choices}=s.poll;
  const closed=r.closed||expired(s.poll,now);
@@ -130,7 +131,12 @@ function archive(s,now){
  delete s.selectionOwner;
  s.selection=null;s.selectionExpiry=0;
 }
+function checkLocalPlayers(game,pairs){
+ if(game?.system==='Xbox Series'&&game.players<(pairs?4:2))
+  throw Error('Para duplas, escolha um jogo para 4 pessoas no mesmo console.');
+}
 function select(s,game,now){
+ checkLocalPlayers(game,s.t?.pairs&&!s.t.champion);
  delete s.selectionOwner;
  s.selection=game;s.selectionExpiry=game?now+600000:0;
  s.room.game=game??undefined;
@@ -145,7 +151,7 @@ export function apply(s,auth,body,{pool,games},now){
  }
  if(roomId!==r.id||!validId(requestId))conflict();
  const actor=auth.host?'host':auth.identity;
- const signature=digest(JSON.stringify([action,value,id]));
+ const signature=digest(JSON.stringify(action==='poll'&&body.players?[action,value,id,body.players]:[action,value,id]));
  // Um rascunho pode ser reenviado após muitas votações e até depois de Desfazer.
  const points=r.receipts??={};
  const receipt=auth.host&&points[requestId];
@@ -190,7 +196,11 @@ export function apply(s,auth,body,{pool,games},now){
  }
  case 'poll':{
   const endsAt=deadline(value,now);
-  s.poll={...round(pool),...(endsAt?{endsAt}:{})};break;
+  const minimum=body.players??2;
+  if(!Number.isInteger(minimum)||minimum<2||minimum>16)invalid();
+  const eligible=minimum===2?pool:pool.filter(g=>g.players>=minimum);
+  if(!eligible.length)throw Error('Nenhum jogo para esse número de pessoas.');
+  s.poll={...round(eligible),...(endsAt?{endsAt}:{})};break;
  }
  case 'close':s.poll.closed=true;break;
  case 'draw':{
@@ -229,6 +239,8 @@ export function apply(s,auth,body,{pool,games},now){
   if(s.t&&!s.t.champion)throw Error('Termine o torneio atual.');
   const names=action==='start'?tournamentNames(value):entrants(s.t);
   const pairs=action==='rematch'?s.t.pairs:JSON.stringify(names)===JSON.stringify(s.teams);
+  // A chave é eliminatória. Só os dois lados da partida jogam ao mesmo tempo.
+  checkLocalPlayers(r.game,pairs);
   s.t={...bracket(names,pairs?83:40),id:randomUUID(),pairs:!!pairs};
   r.matchId=randomUUID();
   delete r.undo;break;

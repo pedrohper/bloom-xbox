@@ -47,12 +47,12 @@ if ($family.Name -ne 'Windows.Universal' -or $family.MinVersion -ne '10.0.19041.
 $protocols = @($manifest.SelectNodes("//*[local-name()='Protocol']") | ForEach-Object { $_.Name })
 $capabilities = @($manifest.SelectNodes("//*[local-name()='Capability']") | ForEach-Object { $_.Name })
 $types = @($manifest.SelectNodes("//*[local-name()='FileType']") | ForEach-Object { $_.InnerText } | Sort-Object)
-if (($protocols -join ',') -cne 'retrohub' -or ($capabilities -join ',') -cne 'privateNetworkClientServer,removableStorage' -or
+if (($protocols -join ',') -cne 'retrohub' -or ($capabilities -join ',') -cne 'internetClient,privateNetworkClientServer,removableStorage' -or
     ($types -join ',') -cne '.cfg,.jpg,.png,.wav,.webp,.xml') {
     throw 'Os protocolos, recursos ou extensões declarados no manifesto diferem da configuração.'
 }
 
-foreach ($required in @('AppxSignature.p7x','RetroHub.Xbox.exe','Web/index.html','Web/app.js','Web/plus.js','Web/launch.js','Web/pad.js','Web/memories.js','Web/nativos.js','Web/score.js','Web/app.css','Web/party.svg')) {
+foreach ($required in @('AppxSignature.p7x','RetroHub.Xbox.exe','Web/index.html','Web/app.js','Web/plus.js','Web/launch.js','Web/pad.js','Web/memories.js','Web/nativos.js', 'Web/lojas.js', 'Web/store.js', 'Web/guide.js','Web/score.js','Web/app.css','Web/party.svg')) {
     if (!(Test-Path "$unpacked/$required" -PathType Leaf)) { throw "Arquivo ausente do pacote: $required" }
 }
 foreach ($cue in @('move','open','back','star','tab')) {

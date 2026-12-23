@@ -38,6 +38,8 @@ fs.writeFileSync(output,serialized,{mode:0o600});
 // Só os jogos comprados do Switch entram no sorteio e na fila.
 const natives={};
 require("node:vm").runInNewContext(fs.readFileSync(path.join(__dirname,"../src/RetroHub.Xbox/Web/nativos.js"),"utf8"),{window:natives});
+require("node:vm").runInNewContext(fs.readFileSync(path.join(__dirname,"../src/RetroHub.Xbox/Web/lojas.js"),"utf8"),{window:natives});
+const xboxGames=natives.LOJAS.jogos.filter(g=>g.system==="Xbox Series"&&g.players>=2);
 const switchGames=natives.NATIVOS.filter(g=>g.comprado).map(g=>({title:g.nome,system:"Nintendo Switch",players:g.jogadores}));
-fs.writeFileSync(path.join(dir,"catalog.json"),JSON.stringify([...games,...switchGames].map(({title,system,players})=>({title,system,players}))),{mode:0o600});
+fs.writeFileSync(path.join(dir,"catalog.json"),JSON.stringify([...games,...switchGames,...xboxGames].map(({title,system,players})=>({title,system,players}))),{mode:0o600});
 console.log(Buffer.byteLength(serialized),Object.keys(index.tags).length,Object.keys(index.tips).length);

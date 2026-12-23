@@ -7,7 +7,7 @@
   <button id="retry">Revisar resultado</button>
   <button id="discard">Descartar rascunho</button>
 </aside>
-<main>
+<main id="panels" hidden>
 <section id="room" hidden>
   <h1 id="roomName">Sala da casa</h1>
   <p id="destination"></p>
@@ -60,8 +60,8 @@
 </section>
 <section id="results" hidden><h2>Últimas partidas</h2><ol id="events"></ol></section>
 <section id="past" hidden><h2>Salas encerradas</h2><div id="archives"></div><div id="pastScore" aria-live="polite"></div></section>
-<section><h1>Qual é o próximo jogo?</h1><p id="votes" role="status"></p><p id="countdown" role="timer" hidden></p><div id="options"></div><div class="host" hidden><button id="close">Encerrar votação</button><label id="timing" hidden>Tempo da próxima votação<select id="seconds"><option value="0">Sem tempo</option><option value="60">1 minuto</option><option value="120">2 minutos</option><option value="300">5 minutos</option></select></label><button id="new">Nova votação</button><button id="draw" hidden>Sortear entre os mais votados e adicionar à fila</button></div></section>
-<section class="host" hidden><h2>Organizar torneio</h2><label>Nomes separados por vírgula<input id="names" maxlength="450" placeholder="Pedro, Ronaldo, Gustavo, Mateus"></label><button id="roster" hidden>Usar nomes da sala</button><button id="teams">Sortear duplas</button><button id="start">Individual</button><button id="pairs">Em duplas</button></section>
+<section><h1>Qual é o próximo jogo?</h1><p id="votes" role="status"></p><p id="countdown" role="timer" hidden></p><div id="options"></div><div class="host" hidden><button id="close">Encerrar votação</button><label id="timing" hidden>Tempo da próxima votação<select id="seconds"><option value="0">Sem tempo</option><option value="60">1 minuto</option><option value="120">2 minutos</option><option value="300">5 minutos</option></select></label><label>Pessoas na votação<select id="pollPlayers"><option value="2">2 ou mais</option><option value="3">3 ou mais</option><option value="4">4 ou mais</option><option value="5">5 ou mais</option><option value="6">6 ou mais</option><option value="7">7 ou mais</option><option value="8">8 ou mais</option></select></label><button id="new">Nova votação</button><button id="draw" hidden>Sortear entre os mais votados e adicionar à fila</button></div></section>
+<section class="host" hidden><h2>Organizar torneio</h2><label>Nomes separados por vírgula<input id="names" maxlength="450" placeholder="Ana, Beto, Caio, Duda"></label><button id="roster" hidden>Usar nomes da sala</button><button id="teams">Sortear duplas</button><button id="start">Individual</button><button id="pairs">Em duplas</button></section>
 <section><h2>Torneio</h2><div id="bracket"></div></section>
 <section><h2>Ranking de vitórias</h2><ol id="ranking"></ol></section>
 <section id="history" hidden><h2>Campeões recentes</h2><ul id="champions"></ul></section>
@@ -72,4 +72,4 @@
   <button id="enqueue" aria-pressed="false">Adicionar à fila</button>
 </div>
 <div class="filters"><button id="featured" aria-pressed="true">Seleção da casa</button><button id="everything" aria-pressed="false">Todos</button></div>
-<select aria-label="Plataforma" id="system"><option value="">Todas as plataformas</option></select><input id="search" type="search" aria-label="Buscar no catálogo" placeholder="Buscar jogo ou plataforma"><p id="count" role="status"></p><button id="clearTV" class="host" hidden>Limpar seleção da TV</button><p id="tvStatus" role="status"></p><div id="games"></div><button id="more">Ver mais</button></section></main></html>
+<label>Jogadores locais<select id="minimum"><option value="0">Todos</option><option value="2">2 ou mais</option><option value="3">3 ou mais</option><option value="4">4 ou mais</option><option value="5">5 ou mais</option><option value="6">6 ou mais</option><option value="7">7 ou mais</option><option value="8">8 ou mais</option></select></label><select aria-label="Plataforma" id="system"><option value="">Todas as plataformas</option></select><input id="search" type="search" aria-label="Buscar no catálogo" placeholder="Buscar jogo ou plataforma"><p id="count" role="status"></p><button id="clearTV" class="host" hidden>Limpar seleção da TV</button><p id="tvStatus" role="status"></p><div id="games"></div><button id="more">Ver mais</button></section></main></html>

@@ -13,7 +13,7 @@ const context = vm.createContext({
   document: stub, window: {chrome: {webview: stub}, addEventListener: stub},
   matchMedia: stub, setInterval: stub, localStorage: stub
 });
-for (const file of ["pad.js","memories.js","plus.js","score.js","launch.js","app.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "../../src/RetroHub.Xbox/Web",file), "utf8"), context);
+for (const file of ["pad.js","genres.js","memories.js","plus.js","score.js","launch.js","app.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "../../src/RetroHub.Xbox/Web",file), "utf8"), context);
 const {gridMove, displayTitle} = context;
 
 test("platforms stop at row edges and handle a partial last row", () => {
@@ -68,7 +68,7 @@ test("panel cues follow actual transitions and ignore blocked input",()=>{
  const cues=[];
  const send=key=>vm.runInContext('panelInput("'+key+'")',ctx);
  const ctx=vm.createContext({document:stub,window:{chrome:{webview:stub},addEventListener:stub},setInterval:stub,localStorage:stub,matchMedia:stub,record:n=>cues.push(n)});
- for(const f of ["pad.js","memories.js","plus.js","score.js","launch.js","app.js"])vm.runInContext(fs.readFileSync(path.join(__dirname,"../../src/RetroHub.Xbox/Web",f),"utf8"),ctx);
+ for(const f of ["pad.js","genres.js","memories.js","plus.js","score.js","launch.js","app.js"])vm.runInContext(fs.readFileSync(path.join(__dirname,"../../src/RetroHub.Xbox/Web",f),"utf8"),ctx);
  vm.runInContext('sound=record;renderPanel=()=>{};trail=[{kind:"personal",index:0,width:1,size:6,actions:[{action:()=>{}},{action:()=>showPanel("album",[])}]}]',ctx);
  send("up");send("x");send("a");send("down");send("down");send("a");
  assert.deepEqual(cues,["move","album"]);

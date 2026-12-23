@@ -402,3 +402,17 @@ test('após perder o convite, a tela pública não revela o voto anterior',async
  p.set(room({revision:6,invited:false}));await p.tick(3000);
  assert.equal(p.ids.options.children[0].attrs['aria-pressed'],'false');
 });
+test('filtro Xbox inclui jogos sem arte e explica a troca de modo',async()=>{
+ const xbox={id:'arena',title:'Arena',system:'Xbox Series',players:4};
+ const p=await page(hostRoom(),'host',[{...game,art:1},xbox,{...xbox,id:'duo',players:2}]);
+ p.ids.system.value=xbox.system;
+ p.ids.minimum.value='4';
+ p.ids.system.onchange();
+ assert.equal(p.ids.games.children.length,1);
+ p.ids.games.children[0].onclick();
+ await p.flush();
+ assert.match(p.ids.tvStatus.textContent,/Salve.*modo normal.*reinicia/);
+ p.ids.pollPlayers.value='4';
+ p.ids.new.onclick();
+ assert.equal(p.sent.at(-1).players,4);
+});

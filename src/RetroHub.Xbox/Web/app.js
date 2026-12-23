@@ -291,6 +291,9 @@ function separateMods() {
   for (const g of originals.values()) g.mods?.sort((a, b) => together(b) - together(a));
   all = systems.flatMap(s => s.games);
 }
+// O catálogo sempre traz Switch e Xbox: só os jogos do SSD provam que ele está conectado.
+const onDrive = game => !game.native && !game.storeGame;
+const hasDrive = () => all.some(onDrive);
 
 // Jogos do Switch. O Xbox mostra a ficha e usa os comprados na Festa, mas quem abre é o Switch.
 // Ids negativos nunca coincidem com os do SSD, que o app nativo usa para abrir e achar capas.
@@ -368,6 +371,19 @@ function toggleFavorite(game) {
 function displayTitle(name) {
   return name.replace(/(?:\s*\((?:USA|Europe|Japan|World|US|EU|En|Fr|De|Es|It|Ja|Nl|Pt)(?:,\s*(?:USA|Europe|Japan|US|EU|En|Fr|De|Es|It|Ja|Nl|Pt))*\))+$/i, "").trim() || name;
 }
+// "Legend of Zelda, The - A Link to the Past (PT-BR)" vira "The Legend of Zelda: A Link to the Past".
+const shortTitle = name => (name.replace(/(?:\s*[([][^()[\]]*[)\]])+$/, "").trim() || name)
+  .replace(/^([^-]+?), (The|An?|Los|Las|Les?|La|El)(?= - |$)/, "$2 $1").replace(" - ", ": ");
+const twins = {list:null, size:0, count:new Map()};
+const twinKey = game => game.system + "|" + shortTitle(game.name).toLowerCase();
+/** Nome para mostrar. Região e edição só aparecem quando dois jogos do console ficariam iguais. */
+function shownName(game) {
+  if (twins.list !== all || twins.size !== all.length) {
+    Object.assign(twins, {list:all, size:all.length, count:new Map()});
+    for (const g of all) twins.count.set(twinKey(g), (twins.count.get(twinKey(g)) ?? 0) + 1);
+  }
+  return twins.count.get(twinKey(game)) > 1 ? game.name : shortTitle(game.name);
+}
 
 // The home reads by columns: newest on the left, two games per column.
 const homeRows = 2, homeColumns = 5;
@@ -395,10 +411,9 @@ function drawRail() {
   for (const card of previous.values()) if (!cards.includes(card)) card.remove();
   for (const card of cards) if (!card.isConnected) rail.append(card);
 }
-// The name follows its game and never leaves the screen or reaches the dock.
+// O nome tem uma faixa própria, embaixo das duas fileiras, para nunca cobrir uma capa.
 function placeCaption() {
   const tile = rail.querySelector(".focused");
-  caption.classList.toggle("above", !!tile && rowOf(cursor) > 0);
   if (!tile) return caption.style.removeProperty("left");
   const {offsetLeft, offsetWidth} = tile;
   const column = Number(tile.style.getPropertyValue("--column"));
@@ -406,7 +421,6 @@ function placeCaption() {
   const center = offsetLeft + column * pitch + offsetWidth / 2, margin = innerWidth * .02;
   const left = Math.max(margin, Math.min(center - caption.offsetWidth / 2, innerWidth - margin - caption.offsetWidth));
   caption.style.left = left + "px";
-  caption.style.setProperty("--arrow", center - left + "px");
 }
 window.addEventListener("resize", () => { if (page !== 1) placeCaption(); });
 
@@ -425,8 +439,8 @@ function draw() {
   document.querySelector("#back").hidden = page === 0;
   document.querySelector("#favorite").hidden = !selected || browsingSystems;
   document.querySelector("#favorite b").textContent = favorites.includes(selected) ? "Desfavoritar" : "Favoritar";
-  document.querySelector("#confirm").hidden = !selected && all.length > 0;
-  action.textContent = !all.length ? "Reler SSD" : browsingSystems ? "Abrir" : selected?.wanted ? "Ver situação" : selected?.native ? "Onde jogar" : "Jogar";
+  document.querySelector("#confirm").hidden = !selected && hasDrive();
+  action.textContent = page !== 1 && !selected && !hasDrive() ? "Reler SSD" : browsingSystems ? "Abrir" : selected?.wanted ? "Ver situação" : selected?.native || selected?.storeGame ? "Onde jogar" : "Jogar";
   if (page === 1) {
     render();
     gameName.classList.toggle("heart", favorites.includes(games()[gameIndex]));
@@ -438,7 +452,7 @@ function draw() {
   document.querySelector("#home-actions").hidden = caption.hidden || shortcut >= 0;
   const empty = document.querySelector("#empty");
   empty.hidden = !!current;
-  hint(empty, !all.length ? "Conecte o SSD e pressione A para reler" :
+  hint(empty, page === 0 && !hasDrive() ? "Conecte o SSD e pressione A para reler     ·     ↓  Biblioteca" :
     page === 2 ? "Pressione X em um jogo para favoritar" : "A  Biblioteca     ·     Menu  Ajustes     ·     ↑  Perfis");
 
   drawRail();
@@ -449,10 +463,10 @@ function draw() {
     placeCaption();
     return;
   }
-  caption.firstElementChild.textContent = current ? current.name : (page === 2 ? "Sem favoritos ainda" : "Biblioteca vazia");
+  caption.firstElementChild.textContent = current ? shownName(current) : (page === 2 ? "Sem favoritos ainda" : "Biblioteca vazia");
   caption.firstElementChild.classList.toggle("heart", favorites.includes(current));
   caption.lastElementChild.textContent = current ?
-    [current.system, recent.includes(current) ? "Jogar novamente" : "", (cursor + 1) + " / " + shelf.length].filter(Boolean).join("  ·  ") :
+    "" :
     hintText(page === 2 ? "Pressione X em um jogo para guardar aqui." : "Conecte o SSD e pressione A para procurar os jogos.");
   placeCaption();
 }
@@ -478,6 +492,7 @@ function assignSquare(game, covers) {
   game.square = Number.isInteger(id) && id > 0 && id <= 99999 ? id : null;
 }
 function coverUrl(game, original=false) {
+  if (game.storeGame) return game.cover || "";
   if (game.native && !game.square) return "/nativo/"+game.native.titleId+"?v="+catalogVersion;
   if (game.square && (!original || !game.cover)) return "/square/"+game.square+"?v="+catalogVersion;
   return game.cover ? "/cover/"+game.id+"?v="+catalogVersion : "";
@@ -498,6 +513,8 @@ document.addEventListener("error", event => {
   }
 }, true);
 
+// Os consoles atuais não vêm no índice do SSD.
+const packedLogos = {Xbox:"/logo-xbox.svg", Switch:"/logo-switch.svg"};
 function setupExtras(raw, artRaw) {
   let art;
   try { art = JSON.parse(artRaw); } catch { art = null; }
@@ -515,6 +532,11 @@ function setupExtras(raw, artRaw) {
     const name = folder + "|" + g.key.split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
     if (!byPath.has(name)) byPath.set(name, []);
     byPath.get(name).push(g);
+    if (g.storeGame) {
+      g.search = fold(g.name);
+      g.tags = [g.storeGame.players,g.storeGame.genre,[]];
+      continue;
+    }
     assignSquare(g, art?.covers);
     g.search = fold(g.name);
     g.controls = extras?.tips?.[name];
@@ -530,20 +552,22 @@ function setupExtras(raw, artRaw) {
   const systemsList = systems.map((s,index) => {
     const folder = s.games[0]?.key.split("|")[0];
     const logo = logos?.[folder];
-    return { ...s, index, folder, logo: typeof logo === "string" && logo.startsWith("data:image/svg+xml;base64,") ? logo : null };
+    return { ...s, index, folder, logo: typeof logo === "string" && logo.startsWith("data:image/svg+xml;base64,") ? logo : packedLogos[folder] ?? null };
   }).sort((a,b) => b.games.length - a.games.length);
   const franchises = Array.isArray(series) ? series.slice(0,80).map((name,i) => ({
     name: name?.name ?? name, emblem:art?.series?.[name?.name ?? name], image:name?.image, games: all.filter(g => Array.isArray(g.tags[2]) && g.tags[2].includes(i)).sort((a,b)=>(a.year||9999)-(b.year||9999))
   })).filter(s => s.games.length) : [];
   groups = [
-    { name:"Todos", games:all },
-    { name:"Plataformas", items:systemsList },
-    { name:"Franquias", items:franchises },
-    { name:"Favoritos", games:favorites },
-    { name:"Multiplayer", games:all.filter(g => g.tags[0] >= 2) },
-    { name:"Nave e corrida", games:all.filter(g => ["Nave","Corrida"].includes(g.tags[1])) }
+    { key:"here", icon:"pad", name:"Neste aparelho", games:all.filter(onDrive) },
+    { icon:"library", name:"Biblioteca completa", games:all },
+    { key:"favorites", icon:"favorites", name:"Favoritos", get games(){return favorites;} },
+    { key:"systems", icon:"systems", name:"Plataformas", items:systemsList, starts:true },
+    { key:"genres", icon:"genres", name:"Gêneros", items:genreShelves(all) },
+    { icon:"series", name:"Franquias", items:franchises },
+    { icon:"party", name:"Multiplayer", games:all.filter(g => g.tags[0] >= 2) },
+    { icon:"wanted", name:"Na lista", games:all.filter(g=>g.wanted), starts:true }
   ];
-  if (mods.length) groups.push({ name:"Mods", items:modGroups(mods) });
+  if (mods.length) groups.push({ icon:"mods", name:"Mods", items:modGroups(mods) });
   snapshot = Number.isFinite(Date.parse(extras?.asOf)) ? stamp(extras.asOf) : "";
   const byGame = new Map();
   for (const entry of Array.isArray(extras?.saves) ? extras.saves : []) {
@@ -586,36 +610,60 @@ function gridMove(index, length, width, key) {
 }
 
 function openBrowse(restore = false) {
-  if (!restore) { category = 1; pick = 0; sidebar = false; }
-  groups[3].games = favorites;
+  if (!restore) { category = groups.findIndex(g=>g.key==="systems"); pick = 0; sidebar = false; }
   browse.hidden = false;
+  paintBrowse();
+}
+// O filtro vale para todas as seções, menos a que já mostra só o que está no console.
+let onlyHere = false;
+const canFilter = group => group.key !== "here";
+function shown(group) {
+  const list = group.items ?? group.games;
+  if (!onlyHere || !canFilter(group)) return list;
+  return group.games ? list.filter(onDrive) :
+    list.map(entry => ({...entry, games:entry.games.filter(onDrive), filtered:true})).filter(entry => entry.games.length);
+}
+const shelfColumns = group => group.games ? 5 : 3;
+function toggleHere() {
+  if (!canFilter(groups[category])) return;
+  onlyHere = !onlyHere;
+  pick = 0;
+  delete platforms.dataset.page;
+  sound("tab");
   paintBrowse();
 }
 function paintBrowse() {
   const group = groups[category];
-  const list = group.items ?? group.games;
+  const list = shown(group), width = shelfColumns(group), size = width * 3;
   document.querySelector("#browse-card").hidden = !group.games || sidebar || !list.length;
-  document.querySelector("#browse-action").textContent = group.games && !sidebar && list.length ? (list[pick]?.wanted ? "Ver situação" : list[pick]?.native ? "Onde jogar" : "Jogar") : "Abrir";
+  document.querySelector("#browse-action").textContent = group.games && !sidebar && list.length ? (list[pick]?.wanted ? "Ver situação" : list[pick]?.native || list[pick]?.storeGame ? "Onde jogar" : "Jogar") : "Abrir";
   if (!list.length) sidebar = true;
   pick = Math.max(0, Math.min(pick, list.length - 1));
   categories.replaceChildren(...groups.map((g,i) => {
-    const item = label("div",g.name);
-    item.append(label("b",(g.items ?? g.games).length.toLocaleString("pt-BR")));
+    const item = label("div","");
+    item.dataset.icon = g.icon;
+    item.append(glyph(g.icon), label("span",g.name));
+    item.classList.toggle("break",!!g.starts);
     item.classList.toggle("current",category === i);
     item.classList.toggle("focused",category === i && sidebar);
     return item;
   }));
-  const start = Math.floor(pick / 9) * 9;
-  browse.querySelector("h3").textContent = group.name + (list.length ? "    ·    " + (pick + 1) + " / " + list.length : "");
-  const pageKey = category + "/" + start;
-  const reuse = platforms.dataset.page === pageKey && category !== 3;
+  const start = Math.floor(pick / size) * size;
+  const [heading,count,filter] = browse.querySelector("h3").children;
+  heading.textContent = group.name;
+  count.textContent = list.length ? (pick + 1) + " / " + list.length.toLocaleString("pt-BR") : "";
+  filter.hidden = !canFilter(group);
+  filter.setAttribute("aria-pressed",String(onlyHere));
+  platforms.classList.toggle("covers",!!group.games);
+  const pageKey = category + "/" + start + "/" + onlyHere;
+  const reuse = platforms.dataset.page === pageKey && group.key !== "favorites";
   if (reuse) {
     Array.from(platforms.children).forEach((tile,i) => tile.classList.toggle("focused", !sidebar && pick === start+i));
     return;
   }
   platforms.dataset.page = pageKey;
 
-  platforms.replaceChildren(...list.slice(start,start+9).map((entry,i) => {
+  platforms.replaceChildren(...list.slice(start,start+size).map((entry,i) => {
     const tile = document.createElement("article");
     tile.dataset.platform = entry.folder ?? "";
     if (!entry.games) {
@@ -623,17 +671,20 @@ function paintBrowse() {
       tile.setAttribute("aria-label", gameLabel(entry));
       if (entry.square || entry.cover) {
         const img = artwork(coverUrl(entry));
-        img.onerror = () => img.remove();
+        img.onerror = () => img.replaceWith(glyph("pad"));
         tile.append(img);
-      }
-      const meta = label("div","");
-      meta.append(label("strong",entry.name),label("small",entry.system));
-      tile.append(meta);
+      } else tile.append(glyph("pad"));
+      tile.append(label("strong",shownName(entry)));
     } else if (entry.logo) {
       const img = artwork(entry.logo);
       img.alt = entry.name;
       img.onerror = () => img.replaceWith(label("strong",entry.name));
       tile.append(img);
+    } else if (entry.genre) {
+      tile.classList.add("genre-tile");
+      tile.style.setProperty("--a",entry.a);
+      tile.style.setProperty("--b",entry.b);
+      tile.append(glyph(entry.icon),label("strong",entry.name));
     } else {
       const badge = entry.emblem;
       if (typeof badge?.image === "string" && badge.image.startsWith("data:image/webp;base64,") &&
@@ -654,12 +705,13 @@ function paintBrowse() {
     if (!sidebar && pick === start+i) tile.classList.add("focused");
     return tile;
   }));
-  if (!list.length) platforms.append(hint(label("p",""),category === 3 ? "Use X para favoritar um jogo." : "Sem jogos nesta categoria."));
+  if (!list.length) platforms.append(hint(label("p",""),onlyHere && canFilter(group) ? "Nada desta seção está neste Xbox. Pressione X para ver tudo." : group.key === "favorites" ? "Abra a ficha de um jogo e escolha a estrela." : "Sem jogos nesta seção."));
 }
 function browseInput(key) {
   const group = groups[category];
-  const list = group.items ?? group.games;
+  const list = shown(group), width = shelfColumns(group), size = width * 3;
   const before = [category,pick,sidebar].join("/");
+  if (key === "x") return toggleHere();
   if (key === "b") { sound("back"); browse.hidden = true; return draw(); }
   if (sidebar) {
     if (key === "up" || key === "down") {
@@ -669,14 +721,14 @@ function browseInput(key) {
       sidebar = false;
       if (group.games && key === "a") return enterGames(group,0);
     }
-  } else if (key === "left" && pick % 3 === 0) sidebar = true;
+  } else if (key === "left" && pick % width === 0) sidebar = true;
   else if (key === "view" && group.games) return openCard(list[pick]);
   else if (key === "a" && list.length) return group.games ? launchGame(list[pick]) : enterGames(list[pick],0);
   else {
     if (key === "lt" || key === "rt") {
-      const start = Math.floor(pick / 9) * 9 + (key === "lt" ? -9 : 9);
-      if (start >= 0 && start < list.length) pick = Math.min(start + pick % 9, list.length - 1);
-    } else pick = gridMove(pick, list.length, 3, key);
+      const start = Math.floor(pick / size) * size + (key === "lt" ? -size : size);
+      if (start >= 0 && start < list.length) pick = Math.min(start + pick % size, list.length - 1);
+    } else pick = gridMove(pick, list.length, width, key);
   }
   if (before !== [category,pick,sidebar].join("/")) sound(key==="a"?"open":"move");
   paintBrowse();
@@ -685,7 +737,7 @@ function enterGames(group,index) {
   if (!group.games.length) return;
   sound("open");
   browse.hidden = true;
-  subset = group.index == null ? group.games : null;
+  subset = group.index == null || group.filtered ? group.games : null;
   if (!subset) systemIndex = group.index;
   gameIndex = index;
   area = "games";
@@ -813,7 +865,7 @@ function handleInput(key) {
     if (next !== cursor) { cursor = next; sound("move"); return draw(); }
   }
   if (page !== 1 && key === "down") { shortcut = 3; sound("move"); return draw(); }
-  if (key === "a" && !all.length) return rescan();
+  if (key === "a" && page !== 1 && !shelf.length && !hasDrive()) return rescan();
   if (page !== 1 && !shelf.length && key === "a") return openBrowse();
   const before = [page, cursor, area, gameIndex, systemIndex].join("/");
   if (key === "a" && page === 1 && area === "systems") sound("open");
@@ -972,8 +1024,8 @@ bridge.addEventListener("message", ({ data }) => {
       const names = { Snes:"Super Nintendo", SegaGenesis:"Mega Drive", GameboyAdvanced:"Game Boy Advance",
         GameboyColor:"Game Boy Color", ps2:"PlayStation 2", MasterSystem:"Master System", NDS:"Nintendo DS", N64:"Nintendo 64" };
       for (const system of systems) system.name = Object.prototype.hasOwnProperty.call(names, system.name) ? names[system.name] : system.name;
-      // Sem o SSD a tela pede para conectar, então a prateleira do Switch espera por ele.
-      if (window.NATIVOS?.length && systems.some(system => system.games.length)) systems.push(nativeSystem());
+      if (window.NATIVOS?.length && (window.LOJAS?.jogos.length || systems.some(s=>s.games.length))) systems.push(nativeSystem());
+      if (window.LOJAS?.jogos.length) systems.push(xboxSystem());
       systemIndex = gameIndex = 0;
       area = systems[0]?.games.length ? "games" : "systems";
       separateMods();

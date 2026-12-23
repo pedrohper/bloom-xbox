@@ -83,7 +83,8 @@ function drawScore(state,actions,title,text){
     const gameRow=(g,key,sub)=>actions.push({name:g.title,key,sub,action:()=>{
       const found=all.find(item=>item.system===g.system && (fold(displayTitle(item.name))===fold(g.title)||
         fold(item.key.split(/[\\/]/).pop().split(" (")[0].replace(/\.[^.]+$/,""))===fold(g.title)));
-      if(found)openCard(found);
+      if(g.system==="Xbox Series")showPanel("xboxOnly",found || {name:g.title});
+      else if(found)openCard(found);
       else showPanel("filter",{query:g.title});
     }});
     for(const [i,g] of live.poll.choices.slice(0,5).entries()){

@@ -34,7 +34,7 @@ test("a wished game shows its card, stays out of draws and never launches", asyn
   assert.equal(wanted, await page.evaluate(() => window.NATIVOS.filter(g => !g.comprado).length));
   assert.ok(wanted > 0);
   await page.evaluate(() => openCard(all.find(g => g.wanted)));
-  assert.match(await page.locator("#plus").innerText(), /Ver situação[\s\S]*Na lista/);
+  assert.match(await page.locator("#plus").innerText(), /Na lista[\s\S]*Ver situação/);
   await page.evaluate(() => launchGame(all.find(g => g.wanted)));
   const text = await page.locator("#plus").innerText();
   assert.match(text, /ainda não foi comprado/);

@@ -108,23 +108,18 @@ html:not([data-page="1"]) footer{display:none}
 html[data-page="1"] nav{display:none}
 html[data-page="1"] header:after{content:"Biblioteca";grid-area:1/2;text-align:center;font:550 2.4vw Fredoka}
 #status:not(:empty){position:fixed;top:auto;bottom:1vh;right:2vw;width:auto;max-width:96vw;z-index:9;background:var(--panel);padding:.7vw 1.2vw;border-radius:1vw;box-shadow:var(--shadow);color:var(--ink)}
-#rail{position:absolute;inset:0;top:15vh;height:64vh;--tile:15.8vw;--pitch:17.5vw}
+#rail{position:absolute;inset:0;top:15vh;height:64vh;--tile:14.8vw;--pitch:16.6vw}
 #rail .tile{position:absolute;left:5vw;top:1.6vw;width:var(--tile);height:var(--tile);padding:.75vw;border-radius:1.7vw;
- transform:translate(calc(var(--column)*var(--pitch)),calc(var(--row)*17.3vw))}
+ transform:translate(calc(var(--column)*var(--pitch)),calc(var(--row)*16.4vw))}
 #rail .tile.focused{z-index:1}
 #rail .art{border-radius:1.1vw}
 #rail .art span{font-size:1.35vw;color:#eef1fa}
-#caption{position:absolute;z-index:2;top:calc(15vh + 17.9vw);left:50%;margin:0;max-width:32vw;background:var(--panel);border-radius:1vw;box-shadow:var(--shadow);padding:.6vw 1.3vw}
-#caption.above{top:auto;bottom:calc(85vh - 18.4vw)}
+#caption{position:absolute;z-index:2;top:calc(15vh + 33.7vw);left:50%;margin:0;max-width:44vw;background:var(--panel);border-radius:.8vw;box-shadow:var(--shadow);padding:.35vw 1.3vw}
 #caption strong{font-size:1.75vw}
 #home-actions{position:absolute;right:3vw;bottom:10.3vh;color:var(--soft);font-size:1.4vw;white-space:nowrap}
 #caption small{display:none}
 #empty:not([hidden]) + #caption small{display:block}
-#caption:before{position:absolute;content:"";background:var(--panel);width:1.3vw;height:1.3vw;top:-.55vw;left:calc(var(--arrow,50%) - .65vw);transform:rotate(45deg)}
-#caption.above:before{top:auto;bottom:-.55vw}
-#caption strong:not(.heart):before{content:"";display:inline-block;background:var(--mint);width:1.15vw;height:1.55vw;border-radius:.25vw;margin-right:.8vw;vertical-align:middle}
 #caption.tip{left:50%;top:73vh;transform:translateX(-50%)}
-#caption.tip:before,#caption.tip strong:before{display:none}
 #dock{position:absolute;bottom:5.6vh;left:50%;transform:translateX(-50%);display:flex;gap:2vw;padding:.9vw 2.2vw;border-radius:5vw;background:var(--panel);box-shadow:var(--shadow);border:1px solid var(--edge)}
 #dock button{border:0;border-radius:50%;background:none;width:5.4vw;height:5.4vw;padding:.76vw;color:var(--ink)}
 #dock button.focused{background:var(--selected)}
@@ -146,6 +141,8 @@ html[data-page="1"] header:after{content:"Biblioteca";grid-area:1/2;text-align:c
 #categories:before{content:"Jogos";display:block;color:var(--soft);padding:.75vw}
 #categories div{display:flex;align-items:center;justify-content:space-between;border-radius:1.1vw;padding:1.05vw .75vw;margin:.55vw 0;font-size:1.57vw}
 #categories b{font-size:1.25vw;color:var(--soft)}
+#categories .glyph{width:1.75vw;height:1.75vw;color:var(--tone,var(--soft))}
+#categories span{flex:1;min-width:0;white-space:nowrap}
 #categories .current{background:var(--selected);color:var(--tint)}
 #collection{position:absolute;inset:14vh 3.3vw 11vh 27.5vw}
 #collection h3{font:530 2vw Fredoka;margin-bottom:2.1vh}
@@ -319,3 +316,31 @@ html[data-pad="playstation"] kbd[data-key="a"]{background-image:url("data:image/
 html[data-pad="playstation"] kbd[data-key="b"]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23161b2e' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3C/svg%3E")}
 html[data-pad="playstation"] kbd[data-key="x"]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23161b2e' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'%3E%3Crect x='3.5' y='3.5' width='13' height='13'/%3E%3C/svg%3E")}
 html[data-pad="playstation"] kbd[data-key="y"]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23161b2e' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M10 3l7.5 13h-15z'/%3E%3C/svg%3E")}
+#categories div{padding:.68vw .6vw;margin:.32vw 0;font-size:1.42vw}
+
+
+/* Cada seção tem um ícone e uma cor, para achar sem ler. */
+.glyph{flex:none;fill:currentColor}
+#categories div{gap:.7vw;font-size:1.34vw}
+#categories b{font-size:1.12vw}
+[data-icon="pad"]{--tone:#f2a51d}[data-icon="library"]{--tone:#ff7d98}[data-icon="wanted"]{--tone:#ff6b6b}
+[data-icon="systems"]{--tone:#a78bff}[data-icon="series"]{--tone:#ff8f6b}[data-icon="favorites"]{--tone:#ffc83d}
+[data-icon="party"]{--tone:#5fd67c}[data-icon="race"]{--tone:#5ea4ff}[data-icon="mods"]{--tone:#46d6c7}
+[data-platform="Xbox"]{--brand:#107c10}
+[data-platform="Switch"]{--brand:#d3122a}
+[data-platform="PS2"]{--brand:#24409a}
+#platforms .game-preview .glyph{width:38%;height:16vh;padding:3.4vh 1.6vw;border-radius:.8vw;background:var(--selected);color:var(--soft)}
+
+#plus[data-view="guide"] .plus-side{justify-content:center;gap:6vh;background:radial-gradient(circle at 25% 12%,#ffffff40,transparent 45%),linear-gradient(160deg,#52cdc7,#1c7f86);color:#fff}
+.guide-figure{display:grid;place-items:center;width:16vw;height:16vw;border-radius:50%;background:#ffffff2e;box-shadow:0 0 0 1.4vw #ffffff17}
+.guide-figure .glyph{width:9.5vw;height:9.5vw}
+.guide-dots{display:flex;gap:.7vw}
+.guide-dots i{width:.9vw;height:.9vw;border-radius:1vw;background:#ffffff59}
+.guide-dots .done{background:#fff}
+.guide-dots .current{width:2.6vw;background:#fff}
+.guide-line{display:flex;align-items:center;gap:1.4vw;padding:0 .4vw 1.6vh}
+.guide-line .glyph{box-sizing:border-box;width:4.4vw;height:4.4vw;padding:1vw;border-radius:1.2vw;background:var(--panel);color:var(--tint)}
+.guide-line p{font-size:1.72vw;line-height:1.32}
+html[data-size="Grande"] #categories div{gap:.5vw;font-size:1.46vw}
+/* Na Biblioteca o rodapé é da grade: o aviso sobe para não cobrir jogo. */
+body:has(#browse:not([hidden])) #status:not(:empty){top:3.6vh;bottom:auto}

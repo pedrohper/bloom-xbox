@@ -435,13 +435,13 @@ namespace RetroHub.Xbox
                 }
 
                 var path = request.AbsolutePath;
-                if (path == "/index.html" || path == "/app.css" || path == "/app.js" || path == "/plus.js" || path == "/launch.js" || path == "/memories.js" || path == "/nativos.js" || path == "/pad.js" ||
-                    path == "/score.js" || path == "/party.svg" || path == "/profile.svg" || path == "/fredoka.woff2" || path == "/nunito.woff2")
+                if (path == "/index.html" || path == "/app.css" || path == "/app.js" || path == "/plus.js" || path == "/launch.js" || path == "/memories.js" || path == "/nativos.js" || path == "/lojas.js" || path == "/icons.js" || path == "/store.js" || path == "/genres.js" || path == "/details.js" || path == "/details.css" || path == "/guide.js" || path == "/pad.js" ||
+                    path == "/score.js" || path == "/party.svg" || path == "/logo-xbox.svg" || path == "/logo-switch.svg" || path == "/mark-xbox.svg" || path == "/mark-switch.svg" || path == "/profile.svg" || path == "/fredoka.woff2" || path == "/nunito.woff2")
                 {
                     var contentType = path.EndsWith(".svg", StringComparison.Ordinal) ? "image/svg+xml" :
                         path.EndsWith(".woff2", StringComparison.Ordinal) ? "font/woff2" :
                         path == "/index.html" ? "text/html; charset=utf-8" :
-                        path == "/app.css" ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8";
+                        path.EndsWith(".css", StringComparison.Ordinal) ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8";
                     var web = await Package.Current.InstalledLocation.GetFolderAsync("Web");
                     var file = await web.GetFileAsync(path.Substring(1));
                     args.Response = sender.Environment.CreateWebResourceResponse(await file.OpenReadAsync(), 200, "OK",
@@ -468,6 +468,18 @@ namespace RetroHub.Xbox
                     {
                         args.Response = sender.Environment.CreateWebResourceResponse(await icon.OpenReadAsync(), 200, "OK",
                              (avatar > 17 ? "Content-Type: image/jpeg" : "Content-Type: image/png") + "\r\nX-Content-Type-Options: nosniff");
+                        return;
+                    }
+                }
+                // Sinopses da biblioteca: ficam só no console, como as capas. Sem o arquivo, a ficha abre sem elas.
+                if (path == "/sobre.js")
+                {
+                    var folder = await ApplicationData.Current.LocalFolder.TryGetItemAsync("nativos") as StorageFolder;
+                    var about = folder == null ? null : await folder.TryGetItemAsync("sobre.js") as StorageFile;
+                    if (about != null && (await about.GetBasicPropertiesAsync()).Size <= 4194304)
+                    {
+                        args.Response = sender.Environment.CreateWebResourceResponse(await about.OpenReadAsync(), 200, "OK",
+                            "Content-Type: text/javascript; charset=utf-8\r\nX-Content-Type-Options: nosniff");
                         return;
                     }
                 }

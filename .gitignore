@@ -7,3 +7,4 @@ AppPackages/
 .superpowers/
 
 tests/web/node_modules/
+src/RetroHub.Xbox/Web/sobre.js

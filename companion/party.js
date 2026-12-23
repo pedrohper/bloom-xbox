@@ -1,4 +1,5 @@
 "use strict";
+const xboxNotice="Salve antes de voltar ao modo normal do Xbox. O console reinicia ao trocar de modo.";
 const el=id=>document.getElementById(id);
 const nonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,"0")).join("");
 const player=localStorage.getItem("bloom-party-id")||nonce();
@@ -43,6 +44,7 @@ function draw(s){
  const {poll,tally,room,...details}=s;
  const samePoll=current?.poll.id===poll.id&&current.poll.choices.length===poll.choices.length;
  current=s;
+ el("panels").hidden=false;
  pairedDevices.allow(room);
  const organizer=room?!!room.host&&!room.closed:!!host;
  document.querySelectorAll(".host").forEach(n=>n.hidden=!organizer);
@@ -135,7 +137,7 @@ function drawRoom(room){
  const me=members.find(m=>m.id===room.me);
  el("room").hidden=false;
  el("roomName").textContent=(closed?"Sala encerrada":"Sala da casa")+" · "+room.id.slice(0,6);
- el("destination").textContent=closed?"":target==="switch"?"Abra o jogo no Switch. Sua sala continua aqui.":"Em uso · "+platforms[target];
+ el("destination").textContent=closed?"":room.game?.system==="Xbox Series"?xboxNotice:target==="switch"?"Abra o jogo no Switch. Sua sala continua aqui.":"Em uso · "+platforms[target];
  el("identity").textContent=closed?"":manage?"Você organiza esta sala.":me?"Jogando como "+me.name:invalid?"Peça um novo convite a quem organiza.":invitation?"Escolha um nome para participar.":"Para jogar e votar, peça o link da sala a quem organiza.";
  el("joinBox").hidden=closed||!manage&&(!invitation||invalid||!!me);
  el("join").textContent=manage?"Adicionar jogador local":"Entrar na turma";
@@ -289,6 +291,7 @@ async function act(action,value,id,requestId=nonce()){
  if(action==="vote")voteVersion=v;
  const body={value,id,...(room?{roomId:room.id,revision:room.revision,requestId}:{})};
  try{
+  if(action==="poll")body.players=Number(el("pollPlayers").value)||2;
   let data=await request(action,body);
   if(!action&&data.room?.pairRequired&&host)data=await pair();
   if(action==="revoke"){
@@ -304,7 +307,7 @@ async function act(action,value,id,requestId=nonce()){
   }
   if(action==="select"&&v===tvVersion){
    const game=room?catalog.find(g=>g.id===value):catalog[value];
-   el("tvStatus").textContent=value===null?"Seleção removida.":(game?.title||"Jogo")+" · Disponível por 10 minutos em Festa → Placar e votação.";
+   el("tvStatus").textContent=value===null?"Seleção removida.":game?.system==="Xbox Series"?game.title+" · "+xboxNotice:(game?.title||"Jogo")+" · Disponível por 10 minutos em Festa → Placar e votação.";
    clearTimeout(tvTimer);
    tvTimer=setTimeout(()=>{el("tvStatus").textContent="";},value===null?4000:600000);
   }
@@ -335,7 +338,7 @@ async function act(action,value,id,requestId=nonce()){
    el("notice").textContent=e.status?e.message:"Confira a rede da casa.";
   }
   if(!e.status)el("transfer").disabled=true;
-  if(!e.status)el("connection").textContent="Reconectando… "+(lastSeen?"Último placar às "+lastSeen:"Aguardando o primeiro placar.");
+  if(!e.status)el("connection").textContent="Reconectando… "+(lastSeen?"Último placar às "+lastSeen:"Confira se o celular está no Wi-Fi da casa.");
   if(e.status===403&&host){
    revokeSession();
    el("notice").textContent="Acesso encerrado. Leia o QR do anfitrião novamente.";
@@ -357,7 +360,8 @@ let featured=true,tvTimer,queueMode=false;
 const fold=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
 function search(){
  const term=fold(el("search").value),system=el("system").value;
- const found=catalog.filter(g=>(!featured||g.art)&&(!system||system===g.system)&&fold(g.title+" "+g.system).includes(term));
+ const minimum=Number(el("minimum").value);
+ const found=catalog.filter(g=>(!minimum||g.players>=minimum)&&(!featured||g.art)&&(!system||system===g.system)&&fold(g.title+" "+g.system).includes(term));
  if(featured)found.sort((a,b)=>a.art-b.art);
  el("featured").setAttribute("aria-pressed",String(featured));
  el("everything").setAttribute("aria-pressed",String(!featured));
@@ -374,7 +378,7 @@ function search(){
      img.onerror=()=>img.remove();card.append(img);
    }
    const title=document.createElement("strong"),sub=document.createElement("small");
-   title.textContent=g.title;sub.textContent=g.system;card.append(title);card.append(sub);
+   title.textContent=g.title;sub.textContent=g.system+(g.players?" · "+g.players+"P":"");card.append(title);card.append(sub);
  }
  el("more").hidden=limit>=found.length;
 }
@@ -388,7 +392,11 @@ el("openLibrary").onclick=()=>{
 el("clearTV").onclick=()=>act("select",null);
 el("featured").onclick=()=>{featured=true;resetList();};
 el("everything").onclick=()=>{featured=false;resetList();};
-el("search").oninput=el("system").onchange=resetList;
+el("search").oninput=resetList;
+el("minimum").onchange=el("system").onchange=()=>{
+ if(el("system").value==="Xbox Series" || Number(el("minimum").value))featured=false;
+ resetList();
+};
 el("more").onclick=()=>{limit+=15;search();};
 let loaded=false,coverVersion=0,catalogVersion=0;
 const urls=new Set();

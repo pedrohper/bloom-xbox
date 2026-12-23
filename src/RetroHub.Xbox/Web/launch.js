@@ -15,11 +15,12 @@ function partyContext() {
   return selectedProfile() || trail.some(item => item.kind === "party" || item.kind === "score");
 }
 function saveNotice() {
-  return partyContext() ? "Festa · Saves pessoais protegidos" : "Saves compartilhados neste Xbox";
+  return partyContext() ? "Festa · Saves pessoais protegidos" : "Saves compartilhados";
 }
 
 function launchGame(game, doctor=false) {
   if (!playerChosen || !ready || pendingLaunch) return;
+  if (game.storeGame) return showPanel("xboxOnly",game);
   if (game.native) return showPanel("switchOnly",game);
   if (partyContext()) return showPanel("sharedSaves",game);
   dispatch(game,{doctor});
@@ -30,8 +31,9 @@ function launchWithSharedSaves(game) {
   dispatch(game,{party:true});
 }
 function dispatch(game,options) {
+  if (game.storeGame || game.native) return launchGame(game);
   sound("open");
-  notify("Saves compartilhados neste Xbox");
+  notify("Saves compartilhados");
   const request = {id:game.id,key:game.key,profile,...options,start:Date.now(),attempt:crypto.randomUUID()};
   pendingLaunch = request;
   recordDispatch(request,"attempt");

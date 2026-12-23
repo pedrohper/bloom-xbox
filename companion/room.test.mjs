@@ -29,3 +29,13 @@ test('o limite de sessões da Festa preserva a gestão privada',()=>{
  for(let n=0;n<10;n++)pair(s,{master:true},secret,now,management);
  assert.ok(authorize(s,{authorization:'Bearer '+admin.token},secret,now,management).manager);
 });
+test('votação respeita o mínimo local e duplas precisam de quatro controles',()=>{
+ const xbox={id:'2',title:'Arena',system:'Xbox Series',players:4};
+ const games=[...pool,xbox],s=init(null,games,now);
+ const run=(action,value)=>apply(s,host,{action,value,players:4,requestId:String(s.room.revision).padStart(32,'0'),roomId:s.room.id,revision:s.room.revision},{pool:games},now);
+ run('poll',0);
+ assert.deepEqual(s.poll.choices,[xbox]);
+ s.room.game={...xbox,players:2};
+ s.teams=['A','B'];
+ assert.throws(()=>run('start',s.teams),/4/);
+});
