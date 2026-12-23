@@ -73,7 +73,8 @@ function gameFacts(game, about, record) {
     return [players, ...[...has].filter(f => FEATURES[f] && !has.has(SUPERSEDED[f])).slice(0,MAX_FEATURES).map(f => fact(...FEATURES[f]))];
   }
   return [players,
-    fact("cloudSave","Compartilhados","Saves"),
+    game.visual && fact("screen",game.visual),
+    fact("cloudSave",separates(game) ? player(partyContext()) : "Compartilhados","Saves"),
     record.confirmed && fact("clock",matches(record.confirmed)),
     record.stage && record.stage !== "Sem marca" && fact("bookmark",record.stage,"Progresso"),
     record.rating && fact("star",record.rating + " / 5","Sua nota"),

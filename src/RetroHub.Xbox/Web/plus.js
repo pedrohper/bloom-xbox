@@ -188,7 +188,7 @@ function renderPanel() {
       footer="← →   Escolher perfil　　A   Entrar";
     }
     title("Quem vai jogar?", "Favoritos e histórico individuais");
-    text("Os saves dos emuladores são compartilhados neste Xbox.");
+    text(guestSaves ? "O RetroArch guarda os saves por perfil. No PS2, os saves são compartilhados." : "Os saves dos emuladores são compartilhados neste Xbox.");
     for(const name of profiles) {
       add(name,()=>switchProfile(name),name===profile?"Em uso":name==="Festa"?"Multiplayer":"",icon(profileAvatar(name)));
     }
@@ -270,6 +270,7 @@ function renderPanel() {
     if(g.storeGame)button("store","Onde jogar",()=>launchGame(g));
     else if(g.native)button(g.wanted?"bookmark":"controller",g.wanted?"Ver situação":"Onde jogar",()=>launchGame(g));
     else button("play","Jogar",()=>launchGame(g));
+    if(g.port && personal)button("controller","Port",()=>showPanel("port",g));
     if(g.mods)button("mods","Mods",()=>showPanel("mods",g));
     const saveIndex=personal ? saved.findIndex(s=>s.game===g) : -1;
     if(saveIndex>=0)button("cloudSave","Ver saves",()=>{closePanel();slot=saveIndex;openSaves();});
@@ -290,6 +291,24 @@ function renderPanel() {
     if(personal && !g.native && !g.storeGame)add("Bloom Doctor",()=>showPanel("report",g),rec.issue|| (rec.failure?"Falha ao abrir":"Compatibilidade"));
     const history=personal && saved.find(s=>s.game===g)?.history.filter(h=>h.thumb);
     if(history?.length)add("Ver capturas",()=>showPanel("album",history));
+  } else if(kind==="upgrades") {
+    title(data.name,"Mods");
+    const current=data.games[state.index];
+    if(cover(current))hero(cover(current));
+    text(current.visual || current.port.name);
+    for(const g of data.games) add(g.port?.name || shownName(g),()=>{
+      if(g.port && !partyContext())showPanel("port",g);
+      else openCard(g);
+    },g.port ? shownName(g) : g.visual);
+  } else if(kind==="port") {
+    const port=data.port;
+    title(port.name,"Aplicativo do Xbox");
+    if(cover(data))hero(cover(data));
+    text("O port usa saves próprios, fora da sincronização do RetroArch.");
+    if(port.tip)text(port.tip);
+    text("Se não abrir, procure "+port.app+" em Meus jogos e apps no Dev Mode.");
+    if(!partyContext())add("Abrir port",()=>post("port",{port:port.id}));
+    add("Voltar",popPanel);
   } else if(kind==="mods") {
     title("Mods de "+displayTitle(data.name),data.mods.length+(data.mods.length===1?" versão":" versões"));
     const mod=data.mods[state.index];

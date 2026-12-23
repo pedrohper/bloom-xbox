@@ -57,7 +57,9 @@ function renderGuide(state,{title,side,list,add}) {
   const current=state.data, step=guideSteps[current];
   title(step.name,(current+1)+" de "+guideSteps.length);
   side.append(...guideCover(current));
-  list.append(...step.lines.map(guideLine));
+  const lines = guestSaves && current===3 ? [step.lines[0],
+    ["people","Os saves de convidados ficam no SSD. No PS2, todos usam os mesmos saves."]] : step.lines;
+  list.append(...lines.map(guideLine));
   add(current===guideSteps.length-1?"Concluir":"Próximo",()=>guideMove(state,1));
   add("Agora não",popPanel);
 }

@@ -79,3 +79,23 @@ test("a classic shows its open data with the credit and refuses other image orig
   assert.match(text, /Fotos/);
   assert.deepEqual(await page.evaluate(() => ["https://example.com/a.png","https://assets.nintendo.com/a.png"].map(safeImage)), [false, true]);
 });
+
+test("ports use a separate launch and the same port appears only once across editions", async t => {
+  const {page, press, send, launches} = await start(browser,t,catalog());
+  const port = {id:"world",name:"World Remastered",app:"SMBRP"};
+  await send({type:"catalog",systems:catalog(), improvements:{
+    "Snes|Teste (USA)":{port}, "Snes|Teste (Europe)":{port},
+    "Snes|Legend of Zelda, The - A Link to the Past (PT-BR)":{visual:"16:9 · Texturas HD"}
+  }});
+  await press("a");
+  await category(page,"Mods");
+  assert.deepEqual(await page.evaluate(()=>shown(groups[category]).map(item=>[item.name,item.games.length])),
+    [["Ports",1],["Melhorias visuais",1]]);
+  await press("a","a");
+  assert.match(await page.locator("#plus").innerText(),/saves próprios/);
+  await press("a");
+  assert.deepEqual(await page.evaluate(()=>messages.filter(m=>m.type==="port")), [{type:"port",port:"world"}]);
+  assert.deepEqual(await launches(),[]);
+  await press("b","b","right","a","a");
+  assert.match(await page.locator("#plus .facts").innerText(),/Texturas HD/);
+});

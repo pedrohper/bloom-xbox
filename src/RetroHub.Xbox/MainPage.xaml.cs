@@ -32,6 +32,8 @@ namespace RetroHub.Xbox
         private bool pageReady;
         private bool catalogLoaded;
         private bool guestSaves;
+        private bool openingPort;
+        private JsonObject improvements = new JsonObject();
         private Guid? launchAttempt;
         private bool leftForLaunch;
         private bool launching => launchAttempt.HasValue;
@@ -215,6 +217,7 @@ namespace RetroHub.Xbox
             if (returning)
             {
                 returnCount++;
+                if (started && catalogLoaded) await CheckSaveProbeAsync();
                 CloseDiagnostics();
                 if (pageReady && catalogLoaded)
                     ShowLastGame("De volta ao bloom.", attempt);
@@ -226,6 +229,7 @@ namespace RetroHub.Xbox
 
             started = true;
             await Task.WhenAll(StartBrowserAsync(), LoadCatalogAsync());
+            await CheckSaveProbeAsync();
         }
 
         private void OnWindowActivated(object sender, WindowActivatedEventArgs args)
@@ -419,6 +423,7 @@ namespace RetroHub.Xbox
             }
             serializedSystems = systems;
             guestSaves = await PrepareGuestSavesAsync();
+            improvements = await ReadImprovementsAsync();
             catalogLoaded = true;
             SendCatalog();
             RefreshDiagnostics();
@@ -655,6 +660,9 @@ namespace RetroHub.Xbox
                     diagnosticsOpen = true;
                     RefreshDiagnostics();
                     break;
+                case "port":
+                    await OpenPortAsync(message.GetNamedString("port", ""));
+                    break;
                 case "launch":
                     if (!catalogLoaded) break;
                     var id = message.GetNamedNumber("id", -1);
@@ -695,6 +703,7 @@ namespace RetroHub.Xbox
                 ["systems"] = serializedSystems,
                 ["returnedAttempt"] = JsonValue.CreateStringValue(returnedAttempt ?? ""),
                 ["capacity"] = JsonValue.CreateStringValue(catalog.Capacity),
+                ["improvements"] = improvements,
                 ["guestSaves"] = JsonValue.CreateBooleanValue(guestSaves),
                 ["artIndex"] = JsonValue.CreateStringValue(catalog.ArtIndex),
                 ["avatarIndex"] = JsonValue.CreateStringValue(catalog.AvatarIndex),
@@ -723,6 +732,103 @@ namespace RetroHub.Xbox
                 ["attempt"] = JsonValue.CreateStringValue(attempt ?? ""),
                 ["message"] = JsonValue.CreateStringValue(status ?? (id < 0 ? "Último jogo indisponível." : ""))
             });
+        }
+
+        // Diagnóstico de instalação. Só roda com uma cópia de teste enviada ao
+        // LocalState. A ROM recebe um nome único antes de chegar ao RetroArch.
+        private async Task CheckSaveProbeAsync()
+        {
+            if (catalog.Root == null || !visible || !active || launching) return;
+            var local = ApplicationData.Current.LocalFolder;
+            const string probe = "probe-saves";
+            try
+            {
+                if (settings.TryGetValue(probe, out object value) && value is string name)
+                {
+                    var test = await catalog.Root.GetFolderAsync(name);
+                    var saves = await test.GetFolderAsync("saves");
+                    var folders = new List<StorageFolder> { saves };
+                    folders.AddRange(await saves.GetFoldersAsync());
+                    foreach (var folder in folders)
+                    {
+                        var sram = await folder.TryGetItemAsync(name + ".srm") as StorageFile;
+                        if (sram == null || (await sram.GetBasicPropertiesAsync()).Size == 0) continue;
+                        await WriteProbeResultAsync(local, "SRAM OK " + sram.Path);
+                        settings.Remove(probe);
+                        return;
+                    }
+                    await WriteProbeResultAsync(local, "Sem SRAM em " + test.Path);
+                    settings.Remove(probe);
+                    return;
+                }
+                var source = await local.TryGetItemAsync("teste-saves.sfc") as StorageFile;
+                if (source == null) return;
+                var id = "BloomTest-" + Guid.NewGuid().ToString("N");
+                var root = await catalog.Root.CreateFolderAsync(id, CreationCollisionOption.FailIfExists);
+                foreach (var dir in PlayerSaves.Required) await root.CreateFolderAsync(dir);
+                var cfg = await root.CreateFileAsync(PlayerSaves.ConfigFile);
+                await FileIO.WriteTextAsync(cfg, PlayerSaves.Config(root.Path));
+                var copy = await source.CopyAsync(root, id + ".sfc", NameCollisionOption.FailIfExists);
+                await source.RenameAsync(id + ".sfc", NameCollisionOption.FailIfExists);
+                settings[probe] = id;
+                await WriteProbeResultAsync(local, "Teste " + root.Path);
+                var command = "retroarch -L cores\\mednafen_supafaust_libretro.dll --max-frames=360 --appendconfig \"" +
+                    cfg.Path + "\" \"" + copy.Path + "\"";
+                var uri = new Uri("retroarch:?cmd=" + Uri.EscapeDataString(command) + "&launchOnExit=retrohub:");
+                if (!await Launcher.LaunchUriAsync(uri)) await WriteProbeResultAsync(local, "RetroArch indisponível");
+            }
+            catch (Exception error)
+            {
+                lastError = UsbCatalog.Describe("Teste de saves", error);
+                try { await WriteProbeResultAsync(local, lastError); }
+                catch (Exception) { RefreshDiagnostics(); }
+            }
+        }
+
+        private static async Task WriteProbeResultAsync(StorageFolder local, string result)
+        {
+            var file = await local.CreateFileAsync("teste-saves.txt", CreationCollisionOption.ReplaceExisting);
+            await FileIO.WriteTextAsync(file, result);
+        }
+
+        private async Task<JsonObject> ReadImprovementsAsync()
+        {
+            try
+            {
+                var local = await ApplicationData.Current.LocalFolder.GetFolderAsync("nativos");
+                var file = await local.GetFileAsync("melhorias.json");
+                return JsonObject.Parse(await FileIO.ReadTextAsync(file));
+            }
+            catch (Exception) { return new JsonObject(); }
+        }
+
+        // Só estes três aplicativos podem ser abertos pela interface.
+        private async Task OpenPortAsync(string port)
+        {
+            if (!catalogLoaded || launching || openingPort || !visible || !active) return;
+            string family;
+            switch (port)
+            {
+                case "sonic": family = "sonic3air.uwp_cxys8e84jkwkt"; break;
+                case "world": family = "SMWRP_pnvy2ce9083nt"; break;
+                case "bt3": family = "Tenkaichi3DecompUWP.Game_52ywkb2d5ycg6"; break;
+                default: return;
+            }
+            openingPort = true;
+            try
+            {
+                var manager = new Windows.Management.Deployment.PackageManager();
+                var package = manager.FindPackagesForUser("", family).FirstOrDefault();
+                if (package != null)
+                {
+                    var apps = await package.GetAppListEntriesAsync();
+                    var app = apps.FirstOrDefault(x => x.AppUserModelId == family + "!App");
+                    if (app != null && visible && active && await app.LaunchAsync()) return;
+                }
+            }
+            catch (Exception error) { lastError = UsbCatalog.Describe("Port", error); }
+            finally { openingPort = false; }
+            SendStatus("O Xbox não abriu o port. Use Meus jogos e apps no Dev Mode.");
         }
 
         // Só liga depois de testado neste console: instalar.py envia o arquivo saves-por-pessoa.on.
@@ -760,7 +866,7 @@ namespace RetroHub.Xbox
 
         private async Task LaunchAsync(Game game, Guid attempt, string player)
         {
-            if (launching || !visible || !active)
+            if (launching || openingPort || !visible || !active)
             {
                 LaunchError(game, attempt, "Aguarde o Bloom ficar ativo e tente novamente.");
                 return;

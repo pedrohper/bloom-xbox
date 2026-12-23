@@ -526,7 +526,7 @@ document.addEventListener("error", event => {
 
 // Os consoles atuais não vêm no índice do SSD.
 const packedLogos = {Xbox:"/logo-xbox.svg", Switch:"/logo-switch.svg"};
-function setupExtras(raw, artRaw) {
+function setupExtras(raw, artRaw, improvements = {}) {
   let art;
   try { art = JSON.parse(artRaw); } catch { art = null; }
   subset = null;
@@ -541,6 +541,11 @@ function setupExtras(raw, artRaw) {
   for (const g of everything()) {
     const folder = g.key.split("|")[0];
     const name = folder + "|" + g.key.split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
+    if (onDrive(g) && !g.original) {
+      const upgrade = improvements[name];
+      g.visual = upgrade?.visual;
+      g.port = upgrade?.port;
+    }
     if (!byPath.has(name)) byPath.set(name, []);
     byPath.get(name).push(g);
     if (g.storeGame) {
@@ -578,7 +583,13 @@ function setupExtras(raw, artRaw) {
     { icon:"party", name:"Multiplayer", games:all.filter(g => g.tags[0] >= 2) },
     { icon:"wanted", name:"Na lista", games:all.filter(g=>g.wanted), starts:true }
   ];
-  if (mods.length) groups.push({ icon:"mods", name:"Mods", items:modGroups(mods) });
+  const modShelves = modGroups(mods);
+  for (const [field, name] of [["visual","Melhorias visuais"],["port","Ports"]]) {
+    const games = all.filter(g => g[field] && (field !== "port" || !all.some(other =>
+      other.id < g.id && other.port?.id === g.port.id)));
+    if (games.length) modShelves.unshift({name,games, upgrades:true});
+  }
+  if (modShelves.length) groups.push({icon:"mods", name:"Mods", items:modShelves});
   snapshot = Number.isFinite(Date.parse(extras?.asOf)) ? stamp(extras.asOf) : "";
   const byGame = new Map();
   for (const entry of Array.isArray(extras?.saves) ? extras.saves : []) {
@@ -734,6 +745,7 @@ function browseInput(key) {
     }
   } else if (key === "left" && pick % width === 0) sidebar = true;
   else if (key === "view" && group.games) return openCard(list[pick]);
+  else if (key === "a" && list[pick]?.upgrades) return showPanel("upgrades",list[pick]);
   else if (key === "a" && list.length) return group.games ? launchGame(list[pick]) : enterGames(list[pick],0);
   else {
     if (key === "lt" || key === "rt") {
@@ -1041,7 +1053,7 @@ bridge.addEventListener("message", ({ data }) => {
       systemIndex = gameIndex = 0;
       area = systems[0]?.games.length ? "games" : "systems";
       separateMods();
-      setupExtras(data.extras, data.artIndex);
+      setupExtras(data.extras, data.artIndex, data.improvements);
       capacity = data.capacity || "";
       guestSaves = data.guestSaves === true;
       resetPartyScreen();
