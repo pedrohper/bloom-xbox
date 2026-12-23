@@ -8,7 +8,7 @@ window.NATIVOS??=[
   "franquia": "Super Mario",
   "jogadores": 4,
   "comprado": true,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "Mario 2D em que as Flores Fenomenais viram a fase do avesso. Até quatro pessoas no mesmo sofá.",
   "controles": "Y corre, B pula e R faz o rodopio. Cada Joy-Con deitado serve para uma pessoa.",
   "dicas": [
@@ -18,9 +18,9 @@ window.NATIVOS??=[
    "Antes de entrar na fase, troque a insígnia. Ela muda o pulo, a corrida ou a busca por segredos."
   ],
   "saves": [
+   "O JKSV copia o save do lado desbloqueado e o Bloom guarda cada versão. Envie com o Wi-Fi de casa ligado e a lista de bloqueio conferida.",
    "No JKSV 02/12/2025, abrir o menu deste jogo pode travar o console. Há relatos de que o botão Y na lista de perfis, que copia todos os jogos, funciona.",
-   "Seu progresso no lado Original tem cópia só pela nuvem da Nintendo, com a assinatura. O Bloom não alcança esse lado.",
-   "A cópia pelo JKSV vale para o lado desbloqueado. Os dois saves são separados: jogar em um não avança o outro."
+   "Os saves dos dois lados são separados: jogar em um não avança o outro. Não leve o save do desbloqueado para o Original."
   ],
   "capa": ""
  },
@@ -32,7 +32,7 @@ window.NATIVOS??=[
   "franquia": "",
   "jogadores": 4,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "Construa e decore sua ilha paradisíaca no seu ritmo, pescando, colecionando itens e convivendo com vizinhos carismáticos.",
   "controles": "A usa a ferramenta, B corre, Y pega coisas do chão e X abre os bolsos.",
   "dicas": [
@@ -40,7 +40,7 @@ window.NATIVOS??=[
    "O jogo segue o relógio real, então vale entrar um pouco por dia."
   ],
   "saves": [
-   "Este jogo não usa a cópia comum da nuvem. A ilha tem um backup próprio, ligado nas configurações do jogo."
+   "A ilha é um save do console inteiro, não de cada usuário. Copie sempre antes de refazer o lado desbloqueado."
   ],
   "capa": ""
  },
@@ -52,7 +52,7 @@ window.NATIVOS??=[
   "franquia": "Donkey Kong",
   "jogadores": 2,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "Plataforma 2D primorosa com trilha sonora memorável, fases engenhosas e desafio na medida certa solo ou em dupla.",
   "controles": "B pula, Y rola e ZR agarra ou bate no chão.",
   "dicas": [
@@ -60,7 +60,7 @@ window.NATIVOS??=[
    "Pule no meio da rolagem para ir mais longe."
   ],
   "saves": [
-   "Depois de comprar, jogue no lado Original. A cópia do progresso fica na nuvem da Nintendo, com a assinatura, quando o jogo aceita."
+   "Depois de comprar, leve o jogo para o lado desbloqueado pelo guia. O JKSV copia o save e o Bloom guarda as versões."
   ],
   "capa": ""
  },
@@ -72,7 +72,7 @@ window.NATIVOS??=[
   "franquia": "",
   "jogadores": 1,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "Combina batalhas táticas profundas em grade com a rotina de treinar estudantes em uma academia militar cheia de intrigas.",
   "controles": "A seleciona e B volta. O resultado previsto aparece antes de confirmar o ataque.",
   "dicas": [
@@ -80,7 +80,7 @@ window.NATIVOS??=[
    "A casa escolhida no começo muda a história."
   ],
   "saves": [
-   "Depois de comprar, jogue no lado Original. A cópia do progresso fica na nuvem da Nintendo, com a assinatura, quando o jogo aceita."
+   "Depois de comprar, leve o jogo para o lado desbloqueado pelo guia. O JKSV copia o save e o Bloom guarda as versões."
   ],
   "capa": ""
  },
@@ -92,7 +92,7 @@ window.NATIVOS??=[
   "franquia": "Super Mario",
   "jogadores": 8,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "Explore um hotel mal-assombrado cheio de quebra-cabeças criativos em dupla na campanha ou em minigames locais para até 8 jogadores.",
   "controles": "ZR aspira, ZL sopra e A solta o clarão da lanterna. O analógico direito mira.",
   "dicas": [
@@ -100,7 +100,7 @@ window.NATIVOS??=[
    "O Gooigi libera a dupla na campanha depois do começo do jogo."
   ],
   "saves": [
-   "Depois de comprar, jogue no lado Original. A cópia do progresso fica na nuvem da Nintendo, com a assinatura, quando o jogo aceita."
+   "Depois de comprar, leve o jogo para o lado desbloqueado pelo guia. O JKSV copia o save e o Bloom guarda as versões."
   ],
   "capa": ""
  },
@@ -112,7 +112,7 @@ window.NATIVOS??=[
   "franquia": "Super Mario",
   "jogadores": 4,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "O clássico definitivo de kart da Nintendo com 48 pistas base, antigravidade e disputas caóticas em tela dividida para até 4 jogadores.",
   "controles": "A acelera, B freia, R pula e derrapa, L usa o item.",
   "dicas": [
@@ -120,7 +120,7 @@ window.NATIVOS??=[
    "Segure o acelerador quando o 2 aparecer na contagem para largar com turbo."
   ],
   "saves": [
-   "Depois de comprar, jogue no lado Original. A cópia do progresso fica na nuvem da Nintendo, com a assinatura, quando o jogo aceita."
+   "Depois de comprar, leve o jogo para o lado desbloqueado pelo guia. O JKSV copia o save e o Bloom guarda as versões."
   ],
   "capa": ""
  },
@@ -132,7 +132,7 @@ window.NATIVOS??=[
   "franquia": "",
   "jogadores": 4,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "O sandbox infinito de blocos para construir, minerar e sobreviver sozinho ou em tela dividida com até 4 jogadores.",
   "controles": "ZR quebra ou ataca, ZL usa ou coloca, A pula e X abre o inventário.",
   "dicas": [
@@ -140,7 +140,7 @@ window.NATIVOS??=[
    "Com crianças, comece no modo criativo ou no pacífico."
   ],
   "saves": [
-   "Depois de comprar, jogue no lado Original. A cópia do progresso fica na nuvem da Nintendo, com a assinatura, quando o jogo aceita."
+   "Depois de comprar, leve o jogo para o lado desbloqueado pelo guia. O JKSV copia o save e o Bloom guarda as versões."
   ],
   "capa": ""
  },
@@ -152,7 +152,7 @@ window.NATIVOS??=[
   "franquia": "",
   "jogadores": 1,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "Perseguições policiais de tirar o fôlego em estradas cinematográficas jogando tanto como corredor quanto como viatura interceptora.",
   "controles": "ZR acelera, ZL freia. Freie de leve na curva para derrapar.",
   "dicas": [
@@ -160,7 +160,7 @@ window.NATIVOS??=[
    "A carreira tem corridas como piloto e como polícia."
   ],
   "saves": [
-   "Depois de comprar, jogue no lado Original. A cópia do progresso fica na nuvem da Nintendo, com a assinatura, quando o jogo aceita."
+   "Depois de comprar, leve o jogo para o lado desbloqueado pelo guia. O JKSV copia o save e o Bloom guarda as versões."
   ],
   "capa": ""
  },
@@ -172,7 +172,7 @@ window.NATIVOS??=[
   "franquia": "",
   "jogadores": 4,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "Usa os sensores de movimento dos Joy-Con em partidas imediatas de tênis, boliche, vôlei, futebol e outros esportes para toda a família.",
   "controles": "Joga com movimento, um Joy-Con por pessoa. Siga o gesto que aparece na tela.",
   "dicas": [
@@ -180,7 +180,7 @@ window.NATIVOS??=[
    "Boliche é o mais fácil para quem nunca jogou."
   ],
   "saves": [
-   "Depois de comprar, jogue no lado Original. A cópia do progresso fica na nuvem da Nintendo, com a assinatura, quando o jogo aceita."
+   "Depois de comprar, leve o jogo para o lado desbloqueado pelo guia. O JKSV copia o save e o Bloom guarda as versões."
   ],
   "capa": ""
  },
@@ -192,7 +192,7 @@ window.NATIVOS??=[
   "franquia": "",
   "jogadores": 4,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "Coletânea definitiva com os dois jogos e todos os DLCs em cozinhas malucas que testam comunicação e risadas em grupo.",
   "controles": "O jogo ensina os botões na primeira cozinha: pegar, cortar e dar o impulso.",
   "dicas": [
@@ -200,7 +200,7 @@ window.NATIVOS??=[
    "O modo assistido dá mais tempo e deixa pular fases."
   ],
   "saves": [
-   "Depois de comprar, jogue no lado Original. A cópia do progresso fica na nuvem da Nintendo, com a assinatura, quando o jogo aceita."
+   "Depois de comprar, leve o jogo para o lado desbloqueado pelo guia. O JKSV copia o save e o Bloom guarda as versões."
   ],
   "capa": ""
  },
@@ -212,7 +212,7 @@ window.NATIVOS??=[
   "franquia": "Pokémon",
   "jogadores": 1,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "Renova a fórmula de Pokémon em regiões selvagens da antiga Hisui, com capturas em tempo real e foco total na exploração.",
   "controles": "ZL mira e ZR arremessa. X troca entre itens e Pokémon. Y faz a esquiva.",
   "dicas": [
@@ -220,7 +220,7 @@ window.NATIVOS??=[
    "Volte ao acampamento com frequência: desmaiar faz perder itens."
   ],
   "saves": [
-   "Depois de comprar, jogue no lado Original. A cópia do progresso fica na nuvem da Nintendo, com a assinatura, quando o jogo aceita."
+   "Depois de comprar, leve o jogo para o lado desbloqueado pelo guia. O JKSV copia o save e o Bloom guarda as versões."
   ],
   "capa": ""
  },
@@ -232,7 +232,7 @@ window.NATIVOS??=[
   "franquia": "",
   "jogadores": 2,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "Traz os dois clássicos geniais de quebra-cabeça com arma de portais, humor ácido e campanha cooperativa local em Portal 2.",
   "controles": "ZL e ZR abrem os dois portais. Os outros botões aparecem na tela no começo.",
   "dicas": [
@@ -241,7 +241,7 @@ window.NATIVOS??=[
   ],
   "saves": [
    "Portal e Portal 2 são dois aplicativos no console, com saves separados.",
-   "Depois de comprar, jogue no lado Original. A cópia do progresso fica na nuvem da Nintendo, com a assinatura, quando o jogo aceita."
+   "Depois de comprar, leve o jogo para o lado desbloqueado pelo guia. O JKSV copia o save e o Bloom guarda as versões."
   ],
   "capa": ""
  },
@@ -253,15 +253,15 @@ window.NATIVOS??=[
   "franquia": "",
   "jogadores": 1,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "Tiro em terceira pessoa cheio de estilo onde pintar o território define a vitória, com campanha inventiva e batalhas online vibrantes.",
   "controles": "ZR atira, ZL vira lula e nada na tinta, R usa a arma secundária.",
   "dicas": [
    "Nade na sua tinta para recarregar e se esconder.",
-   "Neste console joga uma pessoa por vez. O online pede assinatura."
+   "Neste console joga uma pessoa por vez. O online só existe no lado Original e pede assinatura."
   ],
   "saves": [
-   "Depois de comprar, jogue no lado Original. A cópia do progresso fica na nuvem da Nintendo, com a assinatura, quando o jogo aceita."
+   "Depois de comprar, leve o jogo para o lado desbloqueado pelo guia. O JKSV copia o save e o Bloom guarda as versões."
   ],
   "capa": ""
  },
@@ -273,7 +273,7 @@ window.NATIVOS??=[
   "franquia": "Super Mario",
   "jogadores": 4,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "Combina fases 3D deliciosas em cooperativo para 4 jogadores com a aventura em mundo aberto frenética de Bowser's Fury.",
   "controles": "Y corre, A ou B pula e ZL agacha. O sino vira o Mario Gato, que escala paredes.",
   "dicas": [
@@ -281,7 +281,7 @@ window.NATIVOS??=[
    "Bowser's Fury é uma aventura separada, para até duas pessoas."
   ],
   "saves": [
-   "Depois de comprar, jogue no lado Original. A cópia do progresso fica na nuvem da Nintendo, com a assinatura, quando o jogo aceita."
+   "Depois de comprar, leve o jogo para o lado desbloqueado pelo guia. O JKSV copia o save e o Bloom guarda as versões."
   ],
   "capa": ""
  },
@@ -293,7 +293,7 @@ window.NATIVOS??=[
   "franquia": "Super Mario",
   "jogadores": 2,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "Viaje por reinos cheios de segredos usando o chapéu Cappy para capturar inimigos e objetos em uma das melhores plataformas 3D já feitas.",
   "controles": "Y ou X joga o Cappy, A ou B pula e ZL agacha.",
   "dicas": [
@@ -301,7 +301,7 @@ window.NATIVOS??=[
    "O modo assistido mostra setas para o caminho e dá mais vida."
   ],
   "saves": [
-   "Depois de comprar, jogue no lado Original. A cópia do progresso fica na nuvem da Nintendo, com a assinatura, quando o jogo aceita."
+   "Depois de comprar, leve o jogo para o lado desbloqueado pelo guia. O JKSV copia o save e o Bloom guarda as versões."
   ],
   "capa": ""
  },
@@ -313,7 +313,7 @@ window.NATIVOS??=[
   "franquia": "Super Mario",
   "jogadores": 4,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "A maior edição de Mario Party no Switch, reunindo sete tabuleiros vibrantes e mais de 110 minigames para animar a sala inteira.",
   "controles": "Cada pessoa joga com um Joy-Con deitado. O minigame mostra os botões antes de começar.",
   "dicas": [
@@ -321,7 +321,7 @@ window.NATIVOS??=[
    "Para uma noite curta, escolha menos turnos antes de abrir o tabuleiro."
   ],
   "saves": [
-   "Depois de comprar, jogue no lado Original. A cópia do progresso fica na nuvem da Nintendo, com a assinatura, quando o jogo aceita."
+   "Depois de comprar, leve o jogo para o lado desbloqueado pelo guia. O JKSV copia o save e o Bloom guarda as versões."
   ],
   "capa": ""
  },
@@ -333,7 +333,7 @@ window.NATIVOS??=[
   "franquia": "",
   "jogadores": 8,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "O maior crossover da história dos games, colocando dezenas de personagens icônicos em batalhas frenéticas para até 8 jogadores no mesmo console.",
   "controles": "A faz os ataques normais, B os especiais, X ou Y pula e ZL ou ZR defende. Dá para trocar tudo nas opções.",
   "dicas": [
@@ -341,7 +341,7 @@ window.NATIVOS??=[
    "Novos lutadores aparecem jogando. O modo Smash já libera vários."
   ],
   "saves": [
-   "Depois de comprar, jogue no lado Original. A cópia do progresso fica na nuvem da Nintendo, com a assinatura, quando o jogo aceita."
+   "Depois de comprar, leve o jogo para o lado desbloqueado pelo guia. O JKSV copia o save e o Bloom guarda as versões."
   ],
   "capa": ""
  },
@@ -353,7 +353,7 @@ window.NATIVOS??=[
   "franquia": "Zelda",
   "jogadores": 1,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "Explore uma Hyrule vasta e completamente aberta onde física, curiosidade e improvisação guiam cada passo da sua jornada.",
   "controles": "Y ataca, X pula, A interage, ZL mira e se defende, L usa a runa.",
   "dicas": [
@@ -361,7 +361,7 @@ window.NATIVOS??=[
    "Cozinhe antes de áreas frias ou quentes. O prato certo segura a temperatura."
   ],
   "saves": [
-   "Depois de comprar, jogue no lado Original. A cópia do progresso fica na nuvem da Nintendo, com a assinatura, quando o jogo aceita."
+   "Depois de comprar, leve o jogo para o lado desbloqueado pelo guia. O JKSV copia o save e o Bloom guarda as versões."
   ],
   "capa": ""
  },
@@ -373,7 +373,7 @@ window.NATIVOS??=[
   "franquia": "Zelda",
   "jogadores": 1,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "Coloca a Princesa Zelda no papel principal usando o poder dos Ecos para duplicar objetos e monstros em quebra-cabeças livres.",
   "controles": "Y cria o eco escolhido, X usa o Vínculo e B pula.",
   "dicas": [
@@ -381,7 +381,7 @@ window.NATIVOS??=[
    "Aprenda ecos de monstros: eles lutam por você."
   ],
   "saves": [
-   "Depois de comprar, jogue no lado Original. A cópia do progresso fica na nuvem da Nintendo, com a assinatura, quando o jogo aceita."
+   "Depois de comprar, leve o jogo para o lado desbloqueado pelo guia. O JKSV copia o save e o Bloom guarda as versões."
   ],
   "capa": ""
  },
@@ -393,7 +393,7 @@ window.NATIVOS??=[
   "franquia": "Zelda",
   "jogadores": 1,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "Remake com visual de miniatura artesanal que revive a misteriosa ilha Koholint, suas masmorras clássicas e humor encantador.",
   "controles": "B usa a espada, R o escudo, A interage. X e Y recebem os itens que você escolher.",
   "dicas": [
@@ -401,7 +401,7 @@ window.NATIVOS??=[
    "Conchas secretas rendem uma espada melhor."
   ],
   "saves": [
-   "Depois de comprar, jogue no lado Original. A cópia do progresso fica na nuvem da Nintendo, com a assinatura, quando o jogo aceita."
+   "Depois de comprar, leve o jogo para o lado desbloqueado pelo guia. O JKSV copia o save e o Bloom guarda as versões."
   ],
   "capa": ""
  },
@@ -413,7 +413,7 @@ window.NATIVOS??=[
   "franquia": "Zelda",
   "jogadores": 1,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "Expande Hyrule para os céus e profundezas com poderes de construção absurdos que transformam criatividade em soluções épicas.",
   "controles": "Y ataca, X pula, ZL mira e se defende. Segure L para escolher o poder.",
   "dicas": [
@@ -421,7 +421,7 @@ window.NATIVOS??=[
    "Leve sementes que iluminam antes de descer às Profundezas."
   ],
   "saves": [
-   "Depois de comprar, jogue no lado Original. A cópia do progresso fica na nuvem da Nintendo, com a assinatura, quando o jogo aceita."
+   "Depois de comprar, leve o jogo para o lado desbloqueado pelo guia. O JKSV copia o save e o Bloom guarda as versões."
   ],
   "capa": ""
  },
@@ -433,7 +433,7 @@ window.NATIVOS??=[
   "franquia": "",
   "jogadores": 1,
   "comprado": false,
-  "lado": "original",
+  "lado": "desbloqueado",
   "resumo": "Épico de ficção científica com cenários colossais, história emocionante e sistema de classes flexível para dezenas de horas.",
   "controles": "O ataque básico é automático. X, Y e B usam as artes. Segure ZR para as artes de mestre.",
   "dicas": [
@@ -441,7 +441,7 @@ window.NATIVOS??=[
    "Troque as classes com frequência para liberar habilidades."
   ],
   "saves": [
-   "Depois de comprar, jogue no lado Original. A cópia do progresso fica na nuvem da Nintendo, com a assinatura, quando o jogo aceita."
+   "Depois de comprar, leve o jogo para o lado desbloqueado pelo guia. O JKSV copia o save e o Bloom guarda as versões."
   ],
   "capa": ""
  }

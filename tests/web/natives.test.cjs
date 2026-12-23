@@ -38,7 +38,7 @@ test("a wished game shows its card, stays out of draws and never launches", asyn
   await page.evaluate(() => launchGame(all.find(g => g.wanted)));
   const text = await page.locator("#plus").innerText();
   assert.match(text, /ainda não foi comprado/);
-  assert.doesNotMatch(text, /Lado Original/);
+  assert.doesNotMatch(text, /Lado (Original|Desbloqueado)/);
   // O menu da Festa sorteia só entre os jogos que dá para jogar.
   await page.evaluate(() => { profile = "Festa"; showPanel("party"); });
   assert.match(await page.locator("#plus").innerText(), /Sortear multiplayer\s*1 jogos/);
@@ -50,7 +50,7 @@ test("choosing it explains where to play and never launches", async t => {
   await press("a");
   await page.evaluate(() => launchGame(all.find(g => g.native)));
   const panel = () => page.locator("#plus").innerText();
-  assert.match(await panel(), /Joga no Switch[\s\S]*Super Mario Bros\. Wonder[\s\S]*Lado Original/);
+  assert.match(await panel(), /Joga no Switch[\s\S]*Super Mario Bros\. Wonder[\s\S]*Lado Desbloqueado/);
   await press("a");
   assert.match(await panel(), /rodopio[\s\S]*fantasma/);
   await press("b", "b");
