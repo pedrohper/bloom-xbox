@@ -25,6 +25,7 @@ const selectedProfile = () => profile === "Festa";
 function refreshProfile() {
   records = readValue(scoped("records"), {});
   sessions = readValue(scoped("sessions"), []);
+  setTimeout(sendFavorites);
   prefs = readPrefs();
   const savedStyle = playerChosen ? readValue(scoped("style"), {}) : {};
   styles = typeof savedStyle === "object" && !Array.isArray(savedStyle) ? savedStyle : {};

@@ -435,7 +435,7 @@ namespace RetroHub.Xbox
                 }
 
                 var path = request.AbsolutePath;
-                if (path == "/index.html" || path == "/app.css" || path == "/app.js" || path == "/plus.js" || path == "/launch.js" || path == "/memories.js" || path == "/nativos.js" || path == "/lojas.js" || path == "/icons.js" || path == "/store.js" || path == "/genres.js" || path == "/details.js" || path == "/details.css" || path == "/guide.js" || path == "/pad.js" ||
+                if (path == "/index.html" || path == "/app.css" || path == "/app.js" || path == "/plus.js" || path == "/launch.js" || path == "/memories.js" || path == "/nativos.js" || path == "/lojas.js" || path == "/icons.js" || path == "/store.js" || path == "/genres.js" || path == "/details.js" || path == "/details.css" || path == "/guide.js" || path == "/favorites.js" || path == "/pad.js" ||
                     path == "/score.js" || path == "/party.svg" || path == "/logo-xbox.svg" || path == "/logo-switch.svg" || path == "/mark-xbox.svg" || path == "/mark-switch.svg" || path == "/profile.svg" || path == "/fredoka.woff2" || path == "/nunito.woff2")
                 {
                     var contentType = path.EndsWith(".svg", StringComparison.Ordinal) ? "image/svg+xml" :
@@ -551,6 +551,47 @@ namespace RetroHub.Xbox
         private bool polling;
         private System.Net.Http.HttpClient lan;
 
+        private static Uri PartyAddress(string extras)
+        {
+            if (!JsonObject.TryParse(extras, out var index) ||
+                !index.TryGetValue("party", out var party)) return null;
+            var url = party.GetObject().GetNamedString("url", "");
+            return System.Text.RegularExpressions.Regex.IsMatch(url, @"^http://192\.168\.[0-9]{1,3}\.[0-9]{1,3}:8197/$") &&
+                Uri.TryCreate(url, UriKind.Absolute, out var address) && address.HostNameType == UriHostNameType.IPv4 ? address : null;
+        }
+        private void OpenLan()
+        {
+            if (lan == null) lan = new System.Net.Http.HttpClient(
+                new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false })
+                { Timeout = TimeSpan.FromSeconds(3), MaxResponseContentBufferSize = 262144 };
+        }
+
+        // A chave fica só no console e serve apenas para os favoritos. Sem ela ou sem rede, a página tenta depois.
+        private async Task SyncFavoritesAsync(string body)
+        {
+            var answer = new JsonObject();
+            try
+            {
+                var address = catalogLoaded && body.Length <= 262144 ? PartyAddress(catalog.Extras) : null;
+                var folder = await ApplicationData.Current.LocalFolder.TryGetItemAsync("nativos") as StorageFolder;
+                var file = folder == null ? null : await folder.TryGetItemAsync("favoritos.key") as StorageFile;
+                if (address == null || file == null) return;
+                OpenLan();
+                using (var request = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post, new Uri(address, "favorites")))
+                {
+                    request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(
+                        "Bearer", (await FileIO.ReadTextAsync(file)).Trim());
+                    request.Content = new System.Net.Http.StringContent(body);
+                    request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+                    using (var response = await lan.SendAsync(request))
+                        if (response.IsSuccessStatusCode && JsonObject.TryParse(await response.Content.ReadAsStringAsync(), out var data))
+                            answer = data;
+                }
+            }
+            catch (Exception) { }
+            finally { Send("favoritesState", new JsonObject { ["answer"] = answer }); }
+        }
+
         // No arbitrary URLs, redirects, cookies, device identity or save credentials.
         private async Task PollPartyAsync()
         {
@@ -559,14 +600,9 @@ namespace RetroHub.Xbox
             try
             {
                 var currentIndex = catalog.Extras;
-                if (!JsonObject.TryParse(currentIndex, out var index) ||
-                    !index.TryGetValue("party", out var party)) return;
-                var url = party.GetObject().GetNamedString("url", "");
-                if (!System.Text.RegularExpressions.Regex.IsMatch(url, @"^http://192\.168\.[0-9]{1,3}\.[0-9]{1,3}:8197/$") ||
-                    !Uri.TryCreate(url, UriKind.Absolute, out var address) || address.HostNameType != UriHostNameType.IPv4) return;
-                if (lan == null) lan = new System.Net.Http.HttpClient(
-                    new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false })
-                    { Timeout = TimeSpan.FromSeconds(3), MaxResponseContentBufferSize = 262144 };
+                var address = PartyAddress(currentIndex);
+                if (address == null) return;
+                OpenLan();
                 var text = await lan.GetStringAsync(new Uri(address, "screen"));
                 if (currentIndex != catalog.Extras) return;
                 if (JsonObject.TryParse(text, out var data))
@@ -595,6 +631,9 @@ namespace RetroHub.Xbox
                     break;
                 case "party":
                     await PollPartyAsync();
+                    break;
+                case "favorites":
+                    await SyncFavoritesAsync(message.GetNamedString("body", ""));
                     break;
                 case "ambient":
                     if (catalogLoaded)

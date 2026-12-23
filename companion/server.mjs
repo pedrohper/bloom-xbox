@@ -1,6 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import {rotateDevices,identifyPhone,mobileRead,mobileWrite,franchise} from './mobile.mjs';
+import {gameIndex,syncFavorites} from './favorites.mjs';
 import {mobileFile} from './pwa.mjs';
 import fs from 'node:fs';
 import {join} from 'node:path';
@@ -16,9 +17,14 @@ if(hub&&(!hub.startsWith('https://')||new URL(hub).origin!==hub))throw Error('Or
 const secret=fs.readFileSync(join(root,'pairing-key'),'utf8').trim();
 if(secret.length<32||management!==null&&(management.length<32||management===secret))throw Error('Configuração de anfitrião inválida.');
 const gameKey=g=>JSON.stringify([g.system,g.title]);
-const catalog=JSON.parse(fs.readFileSync(join(root,'catalog.json'))).map(({title,system,players})=>({
- title,system,players,id:digest(gameKey({title,system})).slice(0,32)
+const catalog=JSON.parse(fs.readFileSync(join(root,'catalog.json'))).map(({title,system,players,hub,versions})=>({
+ title,system,players,hub,versions,id:digest(gameKey({title,system})).slice(0,32)
 }));
+const favoriteGames=gameIndex(catalog);
+// Chave só dos favoritos: um aparelho com ela não organiza a sala nem lê a biblioteca.
+const favoritesFile=join(root,'favorites-key');
+const favoritesKey=fs.existsSync(favoritesFile)?fs.readFileSync(favoritesFile,'utf8').trim():null;
+if(favoritesKey!==null&&(favoritesKey.length<32||[secret,management].includes(favoritesKey)))throw Error('Chave dos favoritos inválida.');
 const context={pool:catalog.filter(g=>g.players>=2),games:new Map(catalog.map(g=>[g.id,g]))};
 const filename=join(root,'party.json');
 function persist(draft){
@@ -44,9 +50,25 @@ try {
   if(Number.isSafeInteger(g.id)&&g.id>0&&fs.existsSync(join(artDir,g.id+'.webp')))covers.set(gameKey(g),g.id);
  }
 } catch { covers.clear(); }
-const mobile=catalog.map(g=>({...g,art:covers.get(gameKey(g))}));
+const mobile=catalog.map(({hub,versions,...g})=>({...g,art:covers.get(gameKey(g))}));
 const library=mobile.map(g=>({...g,franchise:franchise(g.title)}));
 const indexedArt=new Set(mobile.map(g=>g.art).filter(Boolean));
+async function favorites(req,send){
+ if(!favoritesKey||digest(req.headers.authorization??'')!==digest('Bearer '+favoritesKey))return send(403,{});
+ if(req.method!=='POST'||req.headers['content-type']!=='application/json')return send(400,{});
+ try{
+  const chunks=[];let size=0;
+  for await(const chunk of req){size+=chunk.length;if(size>262144)return send(413,{});chunks.push(chunk);}
+  const body=JSON.parse(Buffer.concat(chunks).toString());
+  if(!body||typeof body!=='object')return send(400,{});
+  const draft=structuredClone(state),result=syncFavorites(draft,body,favoriteGames,Date.now());
+  if(JSON.stringify(draft)!==JSON.stringify(state)){
+   try{persist(draft);}catch{return send(503,{});}
+   state=draft;
+  }
+  send(200,result);
+ }catch(e){send(e.status||400,{});}
+}
 async function handle(req,res){
  const tls=!!req.socket.encrypted;
  const {origin,host}=new URL((tls?'https':'http')+'://'+ip+':'+(tls?tlsPort:port));
@@ -61,6 +83,7 @@ async function handle(req,res){
  const remote=req.socket.remoteAddress;
  if(!remote.startsWith(ip.slice(0,ip.lastIndexOf('.')+1))||req.headers.host!==host)return send(403,{});
  const path=req.url;
+ if(path==='/favorites')return favorites(req,send);
  const route=/^\/mobile\/api\/([a-z]+)$/.exec(path)?.[1];
  const phoneImage=/^\/mobile\/api\/art\/([1-9]\d{0,8})$/.exec(path);
  const config=now=>({now,headers:req.headers,origin,secret:owner,hub,catalog:library,context});

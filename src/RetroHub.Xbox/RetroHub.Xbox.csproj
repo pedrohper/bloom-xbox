@@ -67,6 +67,7 @@
     <Content Include="Web\mark-xbox.svg" />
     <Content Include="Web\mark-switch.svg" />
     <Content Include="Web\guide.js" />
+    <Content Include="Web\favorites.js" />
     <Content Include="Web\move.wav" />
     <Content Include="Web\nunito-license.txt" />
     <Content Include="Web\nunito.woff2" />

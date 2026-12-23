@@ -1,5 +1,6 @@
 import {randomBytes,randomInt,randomUUID} from 'node:crypto';
 import {apply,digest} from './room.mjs';
+import {mark} from './favorites.mjs';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
 const profiles=['Pedro','Ronaldo','Gustavo'];
@@ -125,9 +126,7 @@ function command(s,body,device,{now,context}){
  const library=s.mobile.people[device.profile];
  if(action==='favorite'){
   if(typeof body.value!=='boolean')invalid();
-  const ids=new Set(library.favorites);
-  if(body.value)ids.add(gameId);else ids.delete(gameId);
-  library.favorites=[...ids];
+  mark(library,gameId,body.value,now);
   return;
  }
  if(!requestId(id))invalid();

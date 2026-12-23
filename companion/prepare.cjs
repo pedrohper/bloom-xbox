@@ -16,6 +16,8 @@ if(process.env.BLOOM_TLS_PORT||ip==="127.0.0.1"){
  fs.writeFileSync(ownerQR,qrSvg(privateUrl+"#"+fs.readFileSync(ownerFile,"utf8").trim()),{mode:0o600});
  fs.chmodSync(ownerQR,0o600);
 }
+const favoritesFile=path.join(dir,"favorites-key");
+if(!fs.existsSync(favoritesFile))fs.writeFileSync(favoritesFile,crypto.randomBytes(32).toString("hex"),{mode:0o600,flag:"wx"});
 const privateQR=path.join(dir,"organizar.svg");
 fs.writeFileSync(privateQR,qrSvg(privateUrl+"#"+fs.readFileSync(keyFile,"utf8").trim()),{mode:0o600});
 fs.chmodSync(privateQR,0o600);
@@ -40,6 +42,6 @@ const natives={};
 require("node:vm").runInNewContext(fs.readFileSync(path.join(__dirname,"../src/RetroHub.Xbox/Web/nativos.js"),"utf8"),{window:natives});
 require("node:vm").runInNewContext(fs.readFileSync(path.join(__dirname,"../src/RetroHub.Xbox/Web/lojas.js"),"utf8"),{window:natives});
 const xboxGames=natives.LOJAS.jogos.filter(g=>g.system==="Xbox Series"&&g.players>=2);
-const switchGames=natives.NATIVOS.filter(g=>g.comprado).map(g=>({title:g.nome,system:"Nintendo Switch",players:g.jogadores}));
-fs.writeFileSync(path.join(dir,"catalog.json"),JSON.stringify([...games,...switchGames,...xboxGames].map(({title,system,players})=>({title,system,players}))),{mode:0o600});
+const switchGames=natives.NATIVOS.filter(g=>g.comprado).map(g=>({title:g.nome,system:"Nintendo Switch",players:g.jogadores,id:"switch-"+g.titleId}));
+fs.writeFileSync(path.join(dir,"catalog.json"),JSON.stringify([...games,...switchGames,...xboxGames].map(({title,system,players,id,versions})=>({title,system,players,hub:id,versions}))),{mode:0o600});
 console.log(Buffer.byteLength(serialized),Object.keys(index.tags).length,Object.keys(index.tips).length);

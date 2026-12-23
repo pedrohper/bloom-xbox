@@ -356,8 +356,19 @@ function changePage(index) {
 }
 function toggleFavorite(game) {
   if (!game) return;
-  if (favorites.includes(game)) favorites.splice(favorites.indexOf(game), 1);
+  const removing = favorites.includes(game);
+  noteFavorite(game, !removing);
+  if (removing) favorites.splice(favorites.indexOf(game), 1);
   else favorites.unshift(game);
+  favoritesChanged();
+}
+/** Troca o conteúdo sem trocar a lista: as telas abertas apontam para ela. */
+function replaceFavorites(list) {
+  favorites.splice(0, favorites.length, ...list);
+  favoritesChanged();
+  draw();
+}
+function favoritesChanged() {
   saveKeys("favorites", favorites);
   if (!browse.hidden) paintBrowse();
   if (subset === favorites) {
@@ -1051,6 +1062,9 @@ bridge.addEventListener("message", ({ data }) => {
     case "launched":
     case "select":
       dispatchResult(data);
+      break;
+    case "favoritesState":
+      receiveFavorites(data.answer);
       break;
     case "partyState":
       receivePartyScreen(data.state);
