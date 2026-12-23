@@ -757,6 +757,7 @@ function enterGames(group,index) {
 }
 function openSaves() {
   if (!playerChosen || partyContext()) return notify(saveNotice());
+  if (guestSaves && profile !== "Pedro") return notify("Os saves de " + profile + " ficam só no SSD deste Xbox");
   saves.hidden = false;
   const count = document.querySelector("#saved-count");
   count.textContent = snapshot ? saved.length + (saved.length === 1 ? " jogo" : " jogos") + "  ·  Índice de " + snapshot : "Índice indisponível";
@@ -788,7 +789,7 @@ function openSaves() {
     info.append(cover);
   }
   const summary = document.createElement("div");
-  summary.append(label("strong",game.name),label("small",game.system+" · "+saveNotice()),
+  summary.append(label("strong",game.name),label("small",game.system+" · "+saveNotice(game)),
     label("small",(latest.device === "xbox" ? "Xbox" : latest.device === "switch" ? "Switch" : "Servidor") + " · " + stamp(latest.date)),
     hint(label("b",""),editions.length>1?"A   Escolher edição":"A   Abrir jogo"));
   info.append(summary);
@@ -1042,6 +1043,7 @@ bridge.addEventListener("message", ({ data }) => {
       separateMods();
       setupExtras(data.extras, data.artIndex);
       capacity = data.capacity || "";
+      guestSaves = data.guestSaves === true;
       resetPartyScreen();
       const lookup = new Map(everything().map(g => [g.key, g]));
       recent = readKeys("recent").map(k => lookup.get(k)).filter(Boolean);

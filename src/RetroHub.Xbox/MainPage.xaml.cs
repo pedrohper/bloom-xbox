@@ -31,6 +31,7 @@ namespace RetroHub.Xbox
         private bool active;
         private bool pageReady;
         private bool catalogLoaded;
+        private bool guestSaves;
         private Guid? launchAttempt;
         private bool leftForLaunch;
         private bool launching => launchAttempt.HasValue;
@@ -417,6 +418,7 @@ namespace RetroHub.Xbox
                 systems.Add(new JsonObject { ["name"] = JsonValue.CreateStringValue(system.Name), ["games"] = games });
             }
             serializedSystems = systems;
+            guestSaves = await PrepareGuestSavesAsync();
             catalogLoaded = true;
             SendCatalog();
             RefreshDiagnostics();
@@ -658,7 +660,7 @@ namespace RetroHub.Xbox
                     var id = message.GetNamedNumber("id", -1);
                     if (id >= 0 && id < catalog.Games.Count && id == Math.Truncate(id) &&
                         Guid.TryParseExact(message.GetNamedString("attempt", ""), "D", out var attempt))
-                        await LaunchAsync(catalog.Games[(int)id], attempt);
+                        await LaunchAsync(catalog.Games[(int)id], attempt, message.GetNamedString("player", ""));
                     break;
                 case "last":
                     ShowLastGame();
@@ -693,6 +695,7 @@ namespace RetroHub.Xbox
                 ["systems"] = serializedSystems,
                 ["returnedAttempt"] = JsonValue.CreateStringValue(returnedAttempt ?? ""),
                 ["capacity"] = JsonValue.CreateStringValue(catalog.Capacity),
+                ["guestSaves"] = JsonValue.CreateBooleanValue(guestSaves),
                 ["artIndex"] = JsonValue.CreateStringValue(catalog.ArtIndex),
                 ["avatarIndex"] = JsonValue.CreateStringValue(catalog.AvatarIndex),
                 ["extras"] = JsonValue.CreateStringValue(catalog.Extras),
@@ -722,7 +725,40 @@ namespace RetroHub.Xbox
             });
         }
 
-        private async Task LaunchAsync(Game game, Guid attempt)
+        // Só liga depois de testado neste console: instalar.py envia o arquivo saves-por-pessoa.on.
+        private async Task<bool> PrepareGuestSavesAsync()
+        {
+            try
+            {
+                var folder = await ApplicationData.Current.LocalFolder.TryGetItemAsync("nativos") as StorageFolder;
+                if (catalog.Root == null || folder == null || await folder.TryGetItemAsync("saves-por-pessoa.on") == null)
+                    return false;
+                foreach (var guest in PlayerSaves.Guests)
+                    await PlayerConfigAsync(guest);
+                return true;
+            }
+            catch (Exception error)
+            {
+                lastError = UsbCatalog.Describe("Saves por pessoa desligados", error);
+                return false;
+            }
+        }
+
+        private async Task<string> PlayerConfigAsync(string player)
+        {
+            var all = await catalog.Root.CreateFolderAsync(PlayerSaves.Folder, CreationCollisionOption.OpenIfExists);
+            var home = await all.CreateFolderAsync(player, CreationCollisionOption.OpenIfExists);
+            foreach (var name in PlayerSaves.Required)
+                await home.CreateFolderAsync(name, CreationCollisionOption.OpenIfExists);
+            // A letra do SSD pode mudar entre uma conexão e outra.
+            var text = PlayerSaves.Config(home.Path);
+            var file = await home.CreateFileAsync(PlayerSaves.ConfigFile, CreationCollisionOption.OpenIfExists);
+            if (await FileIO.ReadTextAsync(file) != text)
+                await FileIO.WriteTextAsync(file, text);
+            return file.Path;
+        }
+
+        private async Task LaunchAsync(Game game, Guid attempt, string player)
         {
             if (launching || !visible || !active)
             {
@@ -732,14 +768,20 @@ namespace RetroHub.Xbox
 
             launchAttempt = attempt;
             leftForLaunch = false;
-            SendStatus("Saves compartilhados neste Xbox · Abrindo " + game.Name + "…");
+            var ownSaves = guestSaves && !LaunchLink.UsesXbsx2(game) && PlayerSaves.HasOwn(player);
+            if (player != "" && !ownSaves)
+            {
+                LaunchError(game, attempt, "Os saves de " + player + " não estão disponíveis. Nada foi aberto.");
+                return;
+            }
+            SendStatus((ownSaves ? "Saves de " + player : "Saves compartilhados neste Xbox") + " · Abrindo " + game.Name + "…");
             var emulator = LaunchLink.UsesXbsx2(game) ? "XBSX2" : "RetroArch";
             settings.TryGetValue(LastGame, out object previous);
             var saved = false;
             var launched = false;
             try
             {
-                var uri = LaunchLink.Create(catalog.Drive, game, attempt);
+                var uri = LaunchLink.Create(catalog.Drive, game, attempt, ownSaves ? await PlayerConfigAsync(player) : null);
                 var support = await Launcher.QueryUriSupportAsync(uri, LaunchQuerySupportType.Uri);
                 if (support == LaunchQuerySupportStatus.AppNotInstalled || support == LaunchQuerySupportStatus.NotSupported)
                 {

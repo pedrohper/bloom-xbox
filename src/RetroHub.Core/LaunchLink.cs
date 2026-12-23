@@ -15,7 +15,7 @@ namespace RetroHub.Core
             return Guid.TryParseExact(value, "D", out var id) ? id.ToString() : null;
         }
 
-        public static Uri Create(char drive, Game game, Guid? attempt = null)
+        public static Uri Create(char drive, Game game, Guid? attempt = null, string playerConfig = null)
         {
             if ((drive < 'A' || drive > 'Z') && (drive < 'a' || drive > 'z'))
                 throw new ArgumentOutOfRangeException(nameof(drive));
@@ -27,6 +27,11 @@ namespace RetroHub.Core
             var command = UsesXbsx2(game)
                 ? "xbsx2:?cmd=xbsx2.exe"
                 : "retroarch:?cmd=retroarch -L cores\\" + core;
+            if (playerConfig != null)
+            {
+                if (UsesXbsx2(game)) throw new ArgumentException("O XBSX2 não separa saves.", nameof(playerConfig));
+                command += " --appendconfig \"" + Uri.EscapeDataString(playerConfig) + "\"";
+            }
             var rom = drive + ":\\" + game.RomPath;
             return new Uri(command + " \"" + Uri.EscapeDataString(rom) + "\"&launchOnExit=retrohub:" + attempt);
         }

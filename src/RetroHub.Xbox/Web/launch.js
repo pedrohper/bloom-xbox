@@ -14,7 +14,13 @@ const resultLabels = {
 function partyContext() {
   return selectedProfile() || trail.some(item => item.kind === "party" || item.kind === "score");
 }
-function saveNotice() {
+// O app só avisa que separou quando as pastas de cada pessoa responderam no SSD.
+let guestSaves = false;
+const separates = game => guestSaves && game.core !== "xbsx2";
+const player = party => party ? "Festa" : profile;
+function saveNotice(game) {
+  if (guestSaves && !game) return "Saves de cada pessoa, menos no PlayStation 2";
+  if (guestSaves) return separates(game) ? "Saves de " + player(partyContext()) : "Saves compartilhados";
   return partyContext() ? "Festa · Saves pessoais protegidos" : "Saves compartilhados";
 }
 
@@ -22,8 +28,8 @@ function launchGame(game, doctor=false) {
   if (!playerChosen || !ready || pendingLaunch) return;
   if (game.storeGame) return showPanel("xboxOnly",game);
   if (game.native) return showPanel("switchOnly",game);
-  if (partyContext()) return showPanel("sharedSaves",game);
-  dispatch(game,{doctor});
+  if (partyContext() && !separates(game)) return showPanel("sharedSaves",game);
+  dispatch(game,partyContext() ? {party:true} : {doctor});
 }
 // Emulators have one save folder. Only an explicit answer may expose it to guests.
 function launchWithSharedSaves(game) {
@@ -33,11 +39,13 @@ function launchWithSharedSaves(game) {
 function dispatch(game,options) {
   if (game.storeGame || game.native) return launchGame(game);
   sound("open");
-  notify("Saves compartilhados");
+  const owner = player(options.party);
+  notify(separates(game) ? "Saves de " + owner : "Saves compartilhados");
   const request = {id:game.id,key:game.key,profile,...options,start:Date.now(),attempt:crypto.randomUUID()};
   pendingLaunch = request;
   recordDispatch(request,"attempt");
-  post("launch", {id:game.id,attempt:request.attempt});
+  // Pedro é o dono da pasta padrão do emulador.
+  post("launch", {id:game.id,attempt:request.attempt,player:separates(game) && owner !== "Pedro" ? owner : ""});
 }
 
 function recordDispatch(request,outcome,failure) {

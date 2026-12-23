@@ -14,6 +14,7 @@ namespace RetroHub.Xbox
     internal sealed class UsbCatalog
     {
         private StorageFolder library;
+        public StorageFolder Root { get; private set; }
         public StorageFolder Avatars { get; private set; }
         public StorageFolder Artwork { get; private set; }
         public string ArtIndex { get; private set; } = "";
@@ -48,6 +49,7 @@ namespace RetroHub.Xbox
             Systems.Clear();
             Games.Clear();
             Issue = null;
+            Root = null;
             Avatars = null;
             Artwork = null;
             ArtIndex = "";
@@ -78,6 +80,7 @@ namespace RetroHub.Xbox
                     var systems = Catalog.ReadSystems(await FileIO.ReadTextAsync(config));
 
                     library = folder;
+                    Root = device;
                     // Optional artwork must never prevent the catalog from loading.
                     try { Avatars = await device.TryGetItemAsync("BloomAvatars") as StorageFolder; }
                     catch (Exception) { Avatars = null; }

@@ -261,7 +261,7 @@ function renderPanel() {
     for(const g of data.slice(first,first+size))gameRow(g);
     actions.length=data.length;
   } else if(kind==="editions") {
-    title("Escolha a edição","Saves compartilhados");
+    title("Escolha a edição",guestSaves ? saveNotice(data[0]) : "Saves compartilhados");
     text("O índice não identifica a edição. Abrir o jogo não carrega um estado.");
     for(const game of data) add(game.key.split("|").slice(1).join("|"),()=>launchGame(game),game.core);
   } else if(kind==="card") {
@@ -482,7 +482,7 @@ function renderPanel() {
     cycle("Meu teste",["Sem teste","Funciona","Controle","Tela preta","Lentidão","Fecha sozinho"],r.issue||r.tested||"Sem teste",v=>{
       updateRecord(g,{tested:v,testedAt:Date.now(),issue:["Sem teste","Funciona"].includes(v)?null:v});
     });
-    add("Testar de novo",()=>launchGame(g,true),saveNotice());
+    add("Testar de novo",()=>launchGame(g,true),saveNotice(g));
     if(!g.storeGame)add("Controles e detalhes",()=>showPanel("details",g));
     add("Voltar",popPanel);
   } else if(kind==="audit") {

@@ -131,6 +131,25 @@ namespace RetroHub.Tests
             }
         }
 
+        [Fact]
+        public void GuestSavesUseAnExtraConfigurationThatNeverReachesTheOwner()
+        {
+            var systems = Catalog.ReadSystems(Systems);
+            var game = Catalog.ReadGames(systems[0], Games, out _)[0];
+            var link = LaunchLink.Create('R', game, null, @"R:\BloomSaves\Ronaldo\retroarch.cfg");
+            var command = Uri.UnescapeDataString(link.OriginalString.Split('&')[0]);
+            Assert.EndsWith("--appendconfig \"R:\\BloomSaves\\Ronaldo\\retroarch.cfg\" \"R:\\" + game.RomPath + "\"", command);
+            var ps2 = Catalog.ReadGames(systems[1], Games, out _)[0];
+            Assert.Throws<ArgumentException>(() => LaunchLink.Create('R', ps2, null, @"R:\x.cfg"));
+
+            var config = PlayerSaves.Config(@"R:\BloomSaves\Ronaldo");
+            Assert.Contains("savefile_directory = \"R:\\BloomSaves\\Ronaldo\\saves\"", config);
+            Assert.Contains("cloud_sync_enable = \"false\"", config);
+            Assert.Contains("config_save_on_exit = \"false\"", config);
+            Assert.False(PlayerSaves.HasOwn("Pedro"));
+            Assert.False(PlayerSaves.HasOwn(""));
+        }
+
         [Theory]
         [InlineData(0)]
         [InlineData(1)]
