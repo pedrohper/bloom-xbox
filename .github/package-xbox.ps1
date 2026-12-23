@@ -47,8 +47,8 @@ if ($family.Name -ne 'Windows.Universal' -or $family.MinVersion -ne '10.0.19041.
 $protocols = @($manifest.SelectNodes("//*[local-name()='Protocol']") | ForEach-Object { $_.Name })
 $capabilities = @($manifest.SelectNodes("//*[local-name()='Capability']") | ForEach-Object { $_.Name })
 $types = @($manifest.SelectNodes("//*[local-name()='FileType']") | ForEach-Object { $_.InnerText } | Sort-Object)
-if (($protocols -join ',') -cne 'retrohub' -or ($capabilities -join ',') -cne 'internetClient,privateNetworkClientServer,removableStorage' -or
-    ($types -join ',') -cne '.cfg,.jpg,.png,.wav,.webp,.xml') {
+if (($protocols -join ',') -cne 'retrohub' -or (($capabilities | Sort-Object) -join ',') -cne 'internetClient,packageQuery,privateNetworkClientServer,removableStorage' -or
+    ($types -join ',') -cne '.cfg,.jpg,.png,.sfc,.srm,.wav,.webp,.xml') {
     throw 'Os protocolos, recursos ou extensões declarados no manifesto diferem da configuração.'
 }
 
