@@ -1,7 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import {rotateDevices,identifyPhone,mobileRead,mobileWrite,franchise} from './mobile.mjs';
-import {gameIndex,syncFavorites} from './favorites.mjs';
+import {gameIndex,syncAvatars,syncFavorites} from './favorites.mjs';
 import {mobileFile} from './pwa.mjs';
 import fs from 'node:fs';
 import {join} from 'node:path';
@@ -61,7 +61,7 @@ async function favorites(req,send){
   for await(const chunk of req){size+=chunk.length;if(size>262144)return send(413,{});chunks.push(chunk);}
   const body=JSON.parse(Buffer.concat(chunks).toString());
   if(!body||typeof body!=='object')return send(400,{});
-  const draft=structuredClone(state),result=syncFavorites(draft,body,favoriteGames,Date.now());
+  const draft=structuredClone(state),now=Date.now(),result={...syncFavorites(draft,body,favoriteGames,now),avatars:syncAvatars(draft,body.avatars,now)};
   if(JSON.stringify(draft)!==JSON.stringify(state)){
    try{persist(draft);}catch{return send(503,{});}
    state=draft;

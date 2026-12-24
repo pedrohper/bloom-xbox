@@ -30,6 +30,19 @@ export function mark(library,key,value,at){
  if(value)library.favorites.push(key);
 }
 
+const avatarName=/^[^\p{Cc}<>]{1,40}$/u;
+/** O ícone de cada pessoa também é um só. Vale o nome dele, porque cada aparelho guarda as próprias imagens. */
+export function syncAvatars(state,sent={},now){
+ if(!sent||typeof sent!=='object'||Array.isArray(sent))invalid();
+ const {people}=state.mobile??=deviceMobile();
+ for(const [profile,avatar] of Object.entries(sent)){
+  if(!profiles.includes(profile)||typeof avatar?.name!=='string'||!avatarName.test(avatar.name)||!Number.isSafeInteger(avatar.at)||avatar.at<1)invalid();
+  const person=people[profile]??={favorites:[],history:[],totalSeconds:0},at=Math.min(avatar.at,now);
+  if(!person.avatar||person.avatar.at<at)person.avatar={name:avatar.name,at};
+ }
+ return Object.fromEntries(profiles.filter(profile=>people[profile]?.avatar).map(profile=>[profile,people[profile].avatar]));
+}
+
 export function syncFavorites(state,{profile,changes},index,now){
  if(!profiles.includes(profile)||!Array.isArray(changes)||changes.length>maxChanges)invalid();
  const {people}=state.mobile??=deviceMobile();

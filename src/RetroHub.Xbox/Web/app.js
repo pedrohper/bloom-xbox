@@ -233,6 +233,7 @@ function chooseAvatar(key) {
     catch { statusLine.textContent = "Não foi possível salvar o avatar."; }
     if (choice) remember(scoped("avatar-recent"), recentAvatars(readValue(scoped("avatar-recent"), []), choice));
     avatar = choice;
+    noteAvatar(profile);
     photo.src = icon(avatar);
     avatars.hidden = true;
     return;

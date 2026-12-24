@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {gameIndex,mark,syncFavorites} from './favorites.mjs';
+import {gameIndex,mark,syncAvatars,syncFavorites} from './favorites.mjs';
 const index=gameIndex([{id:'k1',hub:'hub1',system:'Nintendo (NES)',versions:['Kirby (USA)','Kirby (PT-BR)']},{id:'k2',hub:'hub2',system:'Super Nintendo',versions:['F-Zero (USA)']}]);
 const sync=(state,changes,now=100,profile='Pedro')=>syncFavorites(state,{profile,changes},index,now).favorites.map(g=>g.id);
 test('o mesmo jogo vale pelo nome do Hub e pelo arquivo do Xbox',()=>{
@@ -38,4 +38,19 @@ test('recusa perfil, tipo e quantidade inválidos',()=>{
 test('marcar pelo celular usa o mesmo registro',()=>{
  const library={favorites:['k1']};mark(library,'k1',false,5);mark(library,'k2',true,6);
  assert.deepEqual(library.favorites,['k2']);
+});
+test('o ícone trocado por último vale em todos os aparelhos, um por pessoa',()=>{
+ const state={};
+ assert.deepEqual(syncAvatars(state,{Pedro:{name:'Link',at:50}},100),{Pedro:{name:'Link',at:50}});
+ assert.deepEqual(syncAvatars(state,{Pedro:{name:'Mario',at:40},Ronaldo:{name:'Goku',at:1}},100),{Pedro:{name:'Link',at:50},Ronaldo:{name:'Goku',at:1}});
+ assert.deepEqual(syncAvatars(state,undefined,100).Pedro.name,'Link');
+});
+test('ícone com relógio adiantado não trava a próxima troca',()=>{
+ const state={};
+ syncAvatars(state,{Pedro:{name:'Link',at:9e12}},100);
+ assert.equal(syncAvatars(state,{Pedro:{name:'Mario',at:150}},200).Pedro.name,'Mario');
+});
+test('recusa ícone inválido e perfil de fora',()=>{
+ for(const sent of [null,[],'x',{Festa:{name:'Link',at:1}},{Pedro:null},{Pedro:{name:'<b>',at:1}},{Pedro:{name:'',at:1}},{Pedro:{name:'Link',at:0}}])
+  assert.throws(()=>syncAvatars({},sent,1),{status:400});
 });

@@ -23,7 +23,7 @@ async function open(t) {
 
 test("a favorite from another device arrives once, even with two versions here", async t => {
   const {page, answer} = await open(t);
-  assert.deepEqual(await sent(page), [{profile:"Pedro", changes:[]}]);
+  assert.deepEqual(await sent(page), [{profile:"Pedro", changes:[], avatars:{}}]);
   await answer([{id:"hub1", files:RACE}, {id:"xbox-fora", files:[]}]);
   assert.deepEqual(await names(page), ["F-Zero (USA)"]);
   await answer([]);
@@ -59,4 +59,26 @@ test("removed elsewhere leaves this list too", async t => {
   await page.evaluate(() => sendFavorites());
   await answer([]);
   assert.deepEqual(await names(page), []);
+});
+test("the last chosen icon wins on every device, by name", async t => {
+  const {page, send} = await start(browser, t, catalog, {extras});
+  const avatarIndex = JSON.stringify({avatars:[{id:1,name:"Mario",franchise:"Super Mario"},{id:49,name:"Link",franchise:"Zelda"},{id:54,name:"Goku",franchise:"Dragon Ball"}]});
+  await page.evaluate(() => localStorage.setItem("avatar", "49"));
+  await send({type:"catalog", systems:catalog, extras, avatars:true, avatarIndex, message:""});
+  await send({type:"input", key:"a"});
+  await page.waitForFunction(() => messages.some(m => m.type === "favorites"));
+  const reply = avatars => send({type:"favoritesState", answer:{favorites:[], unknown:[], avatars}});
+  const chosen = () => page.evaluate(() => [avatar, readValue("Gustavo:avatar", 0)]);
+  // O que já estava escolhido entra com a data mais antiga possível.
+  assert.deepEqual((await sent(page)).at(-1).avatars, {Pedro:{name:"Link", at:1}});
+  await reply({Pedro:{name:"Goku", at:50}, Gustavo:{name:"Mario", at:60}, Ronaldo:{name:"Desconhecido", at:70}});
+  assert.deepEqual(await chosen(), [54, 1]);
+  // A troca feita enquanto a resposta vinha fica como está.
+  await page.evaluate(() => { sendFavorites(); localStorage.setItem("avatar", "1"); avatar = 1; noteAvatar("Pedro"); });
+  await reply({Pedro:{name:"Goku", at:50}});
+  assert.equal((await chosen())[0], 1);
+  await page.evaluate(() => { clearTimeout(favoritesTimer); sendFavorites(); });
+  const {name, at} = (await sent(page)).at(-1).avatars.Pedro;
+  assert.equal(name, "Mario");
+  assert.ok(at > 50);
 });
