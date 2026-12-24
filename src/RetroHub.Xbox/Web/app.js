@@ -571,14 +571,34 @@ function setupExtras(raw, artRaw, improvements = {}) {
     g.controls ??= g.original.controls;
     g.tags = [g.kind === "Coop e multiplayer" ? 2 : g.original.tags[0], g.original.tags[1]];
   }
+  // Empates preservam a ordem do catálogo, inclusive entre edições.
+  const relevance = g => (/switch/i.test(g.system)?10000:0) + (Number(g.year)||0)
+    + (g.tags[2]?.length?3:0);
+  const byRelevance = (a,b) => relevance(b)-relevance(a);
+  all.sort(byRelevance);
+  for(const system of systems)system.games.sort(byRelevance);
   const systemsList = systems.map((s,index) => {
     const folder = s.games[0]?.key.split("|")[0];
     const logo = logos?.[folder];
     return { ...s, index, folder, logo: typeof logo === "string" && logo.startsWith("data:image/svg+xml;base64,") ? logo : packedLogos[folder] ?? null };
   }).sort((a,b) => b.games.length - a.games.length);
   const franchises = Array.isArray(series) ? series.slice(0,80).map((name,i) => ({
-    name: name?.name ?? name, emblem:art?.series?.[name?.name ?? name], image:name?.image, games: all.filter(g => Array.isArray(g.tags[2]) && g.tags[2].includes(i)).sort((a,b)=>(a.year||9999)-(b.year||9999))
+    name: name?.name ?? name, emblem:art?.series?.[name?.name ?? name], image:name?.image, games: all.filter(g => Array.isArray(g.tags[2]) && g.tags[2].includes(i))
   })).filter(s => s.games.length) : [];
+  for(const [name,pattern] of [
+    ["Resident Evil",/resident evil|biohazard/],["Metal Gear",/metal gear/],["GTA",/grand theft auto/],
+    ["Fire Emblem",/fire emblem/],["Tomb Raider",/tomb raider|lara croft/],["Banjo-Kazooie",/banjo/],
+    ["Pac-Man",/pac man|pac attack/],["LEGO",/\blego\b/],["Spyro",/spyro/],["Rayman",/rayman|rabbids/],
+    ["Need for Speed",/need for speed/],["Dragon Quest",/dragon quest|dragon warrior/],
+    ["Pikmin",/pikmin/],["Animal Crossing",/animal crossing/],["Tetris",/tetris|puyo/],
+    ["Harry Potter",/harry potter/],["Contra",/^contra\b/],["DOOM",/^doom\b/],
+    ["FIFA",/\bfifa\b/],["Tony Hawk",/tony hawk/],["Os Simpsons",/simpsons/]
+  ]){
+    if(franchises.some(f=>fold(f.name)===fold(name)))continue;
+    const games=all.filter(g=>pattern.test(g.search));
+    if(games.length)franchises.push({name,games});
+  }
+  franchises.sort((a,b)=>byRelevance(a.games[0],b.games[0]));
   groups = [
     { key:"here", icon:"pad", name:"Neste aparelho", games:all.filter(onDrive) },
     { icon:"library", name:"Biblioteca completa", games:all },
@@ -873,6 +893,7 @@ function handleInput(key) {
   }
   if (trail.length) return panelInput(key);
   if (!browse.hidden) {
+    if(key==="menu" && !sidebar && groups[category]?.games?.[pick])return showPanel("quick",groups[category].games[pick]);
     if (key === "y") return quickSearch(groups[category]?.games);
     return browseInput(key);
   }
@@ -883,7 +904,11 @@ function handleInput(key) {
   }
   if (!ready) return;
   if (avatars.hidden) {
-    if (key === "menu") return showPanel("center");
+    if (key === "menu") {
+      const game = shortcut < 0 && (page !== 1 || area === "games") && currentGame();
+      return game ? showPanel("quick",game) : showPanel("center");
+    }
+
     if (key === "view" && shortcut < 0 && currentGame() && (page !== 1 || area === "games")) return openCard(currentGame());
     if (key === "up" && shortcut < 0 && page !== 1 && !rowOf(cursor)) { sound("user"); return showPanel("profiles"); }
   }

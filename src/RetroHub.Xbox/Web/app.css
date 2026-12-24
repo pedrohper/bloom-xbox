@@ -344,3 +344,18 @@ html[data-pad="playstation"] kbd[data-key="y"]{background-image:url("data:image/
 html[data-size="Grande"] #categories div{gap:.5vw;font-size:1.46vw}
 /* Na Biblioteca o rodapé é da grade: o aviso sobe para não cobrir jogo. */
 body:has(#browse:not([hidden])) #status:not(:empty){top:3.6vh;bottom:auto}
+
+#plus[data-view="keyboard"] .plus-head small{background:var(--panel);border-bottom:.24vw solid var(--tint);padding:1vw 1.5vw;border-radius:1vw 1vw 0 0;font-size:2vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#plus[data-view="keyboard"] .plus-side{align-items:stretch;text-align:left;padding:1.4vw}
+#plus[data-view="keyboard"] .plus-item{height:8.8vh}
+.match{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:1vw;border-top:1px solid var(--edge);padding-top:1vh}
+.match strong,.match small{grid-column:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:1.45vw}
+.match small{font-size:1.2vw;color:var(--soft);margin:0}
+.plus-side .match img{grid-row:1/3;width:4vw;height:8vh;border-radius:.5vw}
+#plus:is([data-view="style"],[data-view="network"],[data-view="center"],[data-view="quick"]) .plus-list{gap:.5vh}
+#plus:is([data-view="style"],[data-view="network"],[data-view="center"],[data-view="quick"]) .plus-item{border-radius:.45vw;padding:0 1.8vw}
+#plus .plus-item.focused,#preferences li.focused{box-shadow:inset .4vw 0 var(--tint)}
+#preferences>div{width:56vw;padding:3vw}
+#preferences li{padding:1.15vw 1.4vw;border-top:1px solid var(--edge);margin:0}
+#preferences h2{font:570 3vw Fredoka}
+#plus[data-view="quick"]{background:var(--veil);grid-template-columns:26vw 36vw;justify-content:center;align-content:center;grid-template-rows:11vh 55vh 9vh}

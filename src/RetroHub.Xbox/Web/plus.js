@@ -138,7 +138,7 @@ function quickSearch(scope) {
 function filteredGames(filter) {
   const needle = fold(filter.query || "");
   // Originals come first; a typed search also reaches the mods.
-  return (filter.scope || (needle ? everything() : all)).filter(g=>(!needle || g.search.includes(needle)) &&
+  return (filter.scope || (needle ? everything() : all)).filter(g=>(!needle || needle.split(" ").every(t=>(g.search+" "+fold(g.system||"")).includes(t))) &&
     (!filter.system || g.system===filter.system) && (!filter.genre || genreOf(g)===filter.genre)
     && (!filter.players || g.tags[0]>=filter.players));
 }
@@ -174,7 +174,20 @@ function renderPanel() {
   const cycle=(name,values,current,save)=>add(name,d=>save(values[(values.indexOf(current)+d+values.length)%values.length]),current===0?"Sem nota":String(current||"Todos"));
   let width=1, size=6, footer;
   footer="↑ ↓  Escolher       A  Confirmar       B  Voltar";
-  if (kind==="center") {
+  if(kind==="quick"){
+    title(displayTitle(data.name),data.system);
+    if(cover(data))hero(cover(data));
+    text(profile);
+    add("Detalhes",()=>openCard(data));
+    if(!partyContext())add(favorites.includes(data)?"Tirar dos favoritos":"Favoritar",()=>{closePanel();toggleFavorite(data);draw();});
+    if(!partyContext() && recent.includes(data))add("Tirar dos recentes",()=>{
+      recent.splice(recent.indexOf(data),1);
+      saveKeys("recent",recent);
+      cursor=Math.max(0,Math.min(cursor,shelf.length-1));
+      closePanel();draw();notify("Removido dos recentes");
+    },"Manter saves");
+    goto("Ajustes","center");
+  } else if (kind==="center") {
     title("Ajustes",profile);
     hero(icon(avatar)); text("Os ajustes ficam neste perfil.");
     goto("Perfis e avatar","profiles",profile); goto("Aparência","style",themes[prefs.theme]);
@@ -252,10 +265,16 @@ function renderPanel() {
     add("Mostrar resultados",()=>{if(found.length)showPanel("results",found);},String(found.length));
     {const owned=found.filter(g=>!g.wanted);if(owned.length)add("Sortear jogo",()=>openCard(pickOne(owned)));}
   } else if(kind==="keyboard") {
-    title("Buscar",query+"▏");
+    title("Buscar",query?query+"▏":"Jogo ou plataforma");
     const found=filteredGames({...data,query});
     if(data.scope) tip("Nesta lista · LB para buscar em todos");
-    text(found.length+" resultados"); for (const g of found.slice(0,4)) text(displayTitle(g.name));
+    text(found.length?found.length.toLocaleString("pt-BR")+(found.length===1?" jogo":" jogos"):"Nenhum jogo. Apague uma letra com X.");
+    for(const g of found.slice(0,4)){
+      const row=label("div","");row.className="match";
+      if(cover(g)){const img=artwork(cover(g));img.onerror=()=>img.remove();row.append(img);}
+      row.append(label("strong",displayTitle(g.name)),label("small",g.system));side.append(row);
+    }
+
     width=6;size=36;
     for(const ch of "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") add(ch,()=>{if(query.length<40)query+=ch;renderPanel();});
     footer="A  Digitar      X  Apagar      RB  Espaço      Y  Aplicar      B  Cancelar";
@@ -572,6 +591,7 @@ function panelInput(key) {
   if(s.kind==="guide" && key==="b")return guideMove(s,-1);
   if(s.kind==="welcome" && key!=="left" && key!=="right" && key!=="a")return;
   if(key==="b") {sound("back");return popPanel();}
+  if(key==="menu" && s.actions[s.index]?.game)return showPanel("quick",s.actions[s.index].game);
   if(key==="menu")return closePanel();
   if(s.kind==="score" && live?.room && !live.room.closed && (key==="lb"||key==="rb")){
     s.tab=((s.tab||0)+(key==="rb"?1:2))%3;

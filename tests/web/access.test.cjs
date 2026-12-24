@@ -830,3 +830,17 @@ test("a mod opens from the original card and launches its own file", async t => 
   await press("a");
   assert.deepEqual(await launches(), [1]);
 });
+
+test("Menu removes a recent game only for this profile without launching it", async t => {
+  const {page,press,launches}=await start(t);
+  await page.evaluate(()=>{
+    localStorage.setItem("recent",JSON.stringify(["s|a","s|b"]));
+    localStorage.setItem("Ronaldo:recent",JSON.stringify(["s|a"]));
+  });
+  await press("a","menu");
+  assert.match(await page.locator("#plus").innerText(),/Tirar dos recentes/);
+  await press("down","down","a");
+  assert.deepEqual(await read(page,"recent"),["s|b"]);
+  assert.deepEqual(await read(page,"Ronaldo:recent"),["s|a"]);
+  assert.deepEqual(await launches(),[]);
+});
