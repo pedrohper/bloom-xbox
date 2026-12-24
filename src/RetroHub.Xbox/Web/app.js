@@ -371,6 +371,7 @@ function replaceFavorites(list) {
 }
 function favoritesChanged() {
   saveKeys("favorites", favorites);
+  if (libraryScreen()) scheduleLibrarySync();
   if (!browse.hidden) paintBrowse();
   if (subset === favorites) {
     rendered.catalog = null;
@@ -452,7 +453,7 @@ function draw() {
   document.querySelector("#favorite").hidden = !selected || browsingSystems;
   document.querySelector("#favorite b").textContent = favorites.includes(selected) ? "Desfavoritar" : "Favoritar";
   document.querySelector("#confirm").hidden = !selected && hasDrive();
-  action.textContent = page !== 1 && !selected && !hasDrive() ? "Reler SSD" : browsingSystems ? "Abrir" : selected?.wanted ? "Ver situação" : selected?.native || selected?.storeGame ? "Onde jogar" : "Jogar";
+  action.textContent = page !== 1 && !selected && !hasDrive() ? "Reler SSD" : browsingSystems ? "Abrir" : page === 1 ? "Detalhes" : selected?.wanted ? "Ver situação" : selected?.native || selected?.storeGame ? "Onde jogar" : "Jogar";
   if (page === 1) {
     render();
     gameName.classList.toggle("heart", favorites.includes(games()[gameIndex]));
@@ -541,6 +542,7 @@ function setupExtras(raw, artRaw, improvements = {}) {
   const {url, qr, audit} = extras?.party || {};
   party = {url, qr, audit};
   const { tags, series, logos } = extras ?? {};
+  setLibraryFranchises(tags,series);
   const byPath = new Map();
   for (const g of everything()) {
     const folder = g.key.split("|")[0];
@@ -661,8 +663,7 @@ function toggleHere() {
 function paintBrowse() {
   const group = groups[category];
   const list = shown(group), width = shelfColumns(group), size = width * 3;
-  document.querySelector("#browse-card").hidden = !group.games || sidebar || !list.length;
-  document.querySelector("#browse-action").textContent = group.games && !sidebar && list.length ? (list[pick]?.wanted ? "Ver situação" : list[pick]?.native || list[pick]?.storeGame ? "Onde jogar" : "Jogar") : "Abrir";
+  document.querySelector("#browse-action").textContent = group.games && !sidebar && list.length ? "Detalhes" : "Abrir";
   if (!list.length) sidebar = true;
   pick = Math.max(0, Math.min(pick, list.length - 1));
   categories.replaceChildren(...groups.map((g,i) => {
@@ -750,7 +751,7 @@ function browseInput(key) {
   } else if (key === "left" && pick % width === 0) sidebar = true;
   else if (key === "view" && group.games) return openCard(list[pick]);
   else if (key === "a" && list[pick]?.upgrades) return showPanel("upgrades",list[pick]);
-  else if (key === "a" && list.length) return group.games ? launchGame(list[pick]) : enterGames(list[pick],0);
+  else if (key === "a" && list.length) return group.games ? openCard(list[pick]) : enterGames(list[pick],0);
   else {
     if (key === "lt" || key === "rt") {
       const start = Math.floor(pick / size) * size + (key === "lt" ? -size : size);
@@ -933,8 +934,7 @@ function libraryInput(key) {
   }
   if (key === "b") area = "systems";
   else if (key === "a" && area === "games") {
-    const game = games()[gameIndex];
-    if (game) launchGame(game);
+    openCard(games()[gameIndex]);
   } else move(key);
 }
 
@@ -1046,9 +1046,44 @@ window.addEventListener("keydown", event => {
   syncFocus();
 }, true);
 
+function captureLibraryPosition() {
+  return {systemName:systems[systemIndex]?.name,key:games()[gameIndex]?.key,area,
+    subset, favoriteSubset:subset===favorites, recentSubset:subset===recent};
+}
+
+function restoreLibraryPosition(previous, lookup) {
+  systemIndex = Math.max(0,systems.findIndex(system=>system.name===previous.systemName));
+  subset = previous.favoriteSubset ? favorites : previous.recentSubset ? recent :
+    previous.subset?.map(game=>lookup.get(game.key)).filter(Boolean) ?? null;
+  if (!subset?.length) subset = null;
+  gameIndex = Math.max(0,games().findIndex(game=>game.key===previous.key));
+  area = games().length ? previous.area : "systems";
+  shelf = page === 2 ? favorites : recent;
+  cursor = Math.max(0,Math.min(cursor,shelf.length-1));
+  const remap = game => lookup.get(game.key) ?? (game.libraryRemote && game.libraryDevice==="xbox" &&
+    findGame(item=>item.libraryId===game.libraryId)) ?? (game.libraryRemote ? game : null);
+  for (const state of trail) {
+    const data = state.data;
+    if (Array.isArray(data) && ["results","editions","mods"].includes(state.kind))
+      state.data = data.map(remap).filter(Boolean);
+    else if (data?.scope) data.scope = data.scope.map(remap).filter(Boolean);
+    else if (data?.key) {
+      const next = remap(data);
+      if (next) state.data = next;
+      else if (onDrive(data)) {
+        trail = trail.slice(0,trail.indexOf(state));
+        break;
+      }
+    }
+  }
+  if (trail.length) renderPanel();
+  else closePanel();
+}
+
 bridge.addEventListener("message", ({ data }) => {
   switch (data.type) {
-    case "catalog":
+    case "catalog": {
+      const previous = data.preserve ? captureLibraryPosition() : null;
       document.querySelector("footer").hidden = false;
       catalogVersion = Date.now();
       rail.replaceChildren();
@@ -1072,16 +1107,26 @@ bridge.addEventListener("message", ({ data }) => {
       recent = readKeys("recent").map(k => lookup.get(k)).filter(Boolean);
       favorites = readKeys("favorites").map(k => lookup.get(k)).filter(Boolean);
       refreshProfile();
-      closePanel();
-      resume(recent[0]?.id ?? (profile === "Pedro" && readValue("active-profile", null) === null ? data.last : -1));
+      if (!previous) closePanel();
+      if (previous) restoreLibraryPosition(previous,lookup);
+      else resume(recent[0]?.id ?? (profile === "Pedro" && readValue("active-profile", null) === null ? data.last : -1));
       notify(data.message);
       draw();
-      if (!playerChosen) {
-        if (recoverLaunch(data.returnedAttempt)) refreshProfile();
-        else showPanel("welcome", null, profiles.indexOf(profile));
-      } else resumeQuestion();
+      if (!previous) {
+        if (!playerChosen) {
+          if (recoverLaunch(data.returnedAttempt)) refreshProfile();
+          else showPanel("welcome", null, profiles.indexOf(profile));
+        } else resumeQuestion();
+      }
       ambient();
       resetIdle();
+      break;
+    }
+    case "libraryState":
+    case "librarySyncResult":
+    case "libraryJob":
+    case "libraryTemResult":
+      receiveLibrary(data);
       break;
     case "launchFailed":
     case "launched":
@@ -1102,14 +1147,15 @@ bridge.addEventListener("message", ({ data }) => {
         resetIdle();
         if (live) receivePartyScreen(null);
         pollPanel();
+        scheduleLibrarySync();
       }
-      else { clearTimeout(idle); clearInterval(slide); }
+      else {
+        libraryOnline = false;
+        clearTimeout(idle); clearInterval(slide);
+      }
       break;
     case "musicUnavailable":
-      if (requestedTrack && requestedTrack === data.track) {
-        notify(data.track === "ssd" ? "Não foi possível tocar BloomAvatars/music.wav no SSD." :
-          "Faixa indisponível neste pacote do Bloom.");
-      }
+      trackMissing(data.track);
       break;
     case "status":
       notify(data.message);
@@ -1138,3 +1184,5 @@ document.querySelector("#player").addEventListener("click", () => {
 });
 choosePad(readValue("pad", "auto"));
 post("ready");
+const placeWatcher = new MutationObserver(followPlace);
+for (const screen of [library, browse, saves, panel()]) placeWatcher.observe(screen, {attributes:true, attributeFilter:["hidden","data-view"]});

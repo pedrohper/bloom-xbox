@@ -23,7 +23,9 @@ async function open(t) {
 
 test("a favorite from another device arrives once, even with two versions here", async t => {
   const {page, answer} = await open(t);
-  assert.deepEqual(await sent(page), [{profile:"Pedro", changes:[], avatars:{}}]);
+  const [{progress, ...first}] = await sent(page);
+  assert.deepEqual(first, {profile:"Pedro", changes:[], avatars:{}});
+  assert.match(progress.device, /^xbox-[a-z0-9-]{18}$/);
   await answer([{id:"hub1", files:RACE}, {id:"xbox-fora", files:[]}]);
   assert.deepEqual(await names(page), ["F-Zero (USA)"]);
   await answer([]);
@@ -81,4 +83,57 @@ test("the last chosen icon wins on every device, by name", async t => {
   const {name, at} = (await sent(page)).at(-1).avatars.Pedro;
   assert.equal(name, "Mario");
   assert.ok(at > 50);
+});
+test("time, stage and rating travel both ways and the newest mark wins", async t => {
+  const {page, send} = await open(t);
+  const reply = progress => send({type:"favoritesState", answer:{favorites:[], unknown:[], progress}});
+  await reply({unknown:[], games:[]});
+  await page.evaluate(() => {
+    const kirby = findGame(g => g.id === 2);
+    sessions = [{key:kirby.key, start:1, duration:600000}, {key:kirby.key, start:2, duration:60000}];
+    openCard(kirby);
+    updateRecord(kirby, {stage:"Jogando"});
+    clearTimeout(favoritesTimer); sendFavorites();
+  });
+  const {played, marks:[mark]} = (await sent(page)).at(-1).progress;
+  assert.deepEqual(played, {[KIRBY]:660});
+  assert.equal(mark.game, KIRBY);
+  assert.equal(mark.stage.value, "Jogando");
+  // A nota dada aqui enquanto a resposta vinha não se perde.
+  await page.evaluate(() => { updateRecord(findGame(g => g.id === 2), {rating:5}); clearTimeout(favoritesTimer); });
+  await reply({unknown:[], games:[
+    {id:"hub2", files:[KIRBY], others:3600, achievements:{won:3, total:10}, stage:{value:"Zerado", at:mark.stage.at + 1}, rating:{value:2, at:1}},
+    {id:"hub1", files:RACE, others:0, stage:{value:"Quero jogar", at:5}},
+    {id:"xbox-fora", files:[], others:9}]});
+  const now = () => page.evaluate(() => [2,0].map(id => { const g = findGame(g => g.id === id), {stage, rating} = entryFor(g); return [stage, rating ?? null, playedMs(g)]; }));
+  assert.deepEqual(await now(), [["Zerado", 5, 4260000], ["Quero jogar", null, 0]]);
+  assert.match(await page.locator("#plus").innerText(), /Tempo de jogo\s*1 ?h 11 min[^]*Conquistas\s*3 de 10/);
+  await page.evaluate(() => sendFavorites());
+  const next = (await sent(page)).at(-1).progress;
+  assert.deepEqual([next.played, next.marks.map(m => [m.game, m.rating.value, "stage" in m])], [{}, [[KIRBY, 5, false]]]);
+});
+test("marks made before the sync go out once with the oldest date", async t => {
+  const {page} = await start(browser, t, catalog, {extras});
+  await page.evaluate(() => localStorage.setItem("records", JSON.stringify({"Snes|Kirby (USA).sfc":{stage:"Zerado", rating:4}, "Snes|F-Zero (USA).sfc":{stage:"Sem marca", rating:0}})));
+  await page.evaluate(() => { records = readValue(scoped("records"), {}); });
+  assert.deepEqual(await page.evaluate(() => progressToSend().marks), [{game:KIRBY, stage:{value:"Zerado", at:1}, rating:{value:4, at:1}}]);
+});
+test("a game suggested on the phone shows up once, only over the home screen", async t => {
+  const {page, press, send} = await open(t);
+  const reply = suggestion => send({type:"favoritesState", answer:{favorites:[], unknown:[], suggestion}});
+  const kirby = at => ({id:"hub2", files:[KIRBY], profile:"Ronaldo", device:"android-1", at});
+  const kind = () => page.evaluate(() => trail.at(-1)?.kind);
+  await page.evaluate(() => openCard(findGame(g => g.id === 0)));
+  await reply(kirby(100));
+  assert.equal(await kind(), "card");
+  await press("b");
+  await page.evaluate(() => sendFavorites());
+  await reply(kirby(100));
+  assert.match(await page.locator("#plus").innerText(), /Ronaldo sugeriu[^]*Kirby[^]*Ver o jogo/);
+  await press("a");
+  assert.equal(await kind(), "card");
+  await press("b");
+  await page.evaluate(() => sendFavorites());
+  await reply(kirby(100));
+  assert.equal(await kind(), undefined);
 });

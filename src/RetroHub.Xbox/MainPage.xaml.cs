@@ -50,7 +50,13 @@ namespace RetroHub.Xbox
         private readonly Dictionary<string, StorageFile> soundPack = new Dictionary<string, StorageFile>();
 
         private readonly HashSet<string> missingCues = new HashSet<string>();
-        private readonly Dictionary<string, StorageFile> usbTracks = new Dictionary<string, StorageFile>();
+        private readonly Dictionary<string, StorageFile> recordings = new Dictionary<string, StorageFile>();
+
+        // Track sent by the page and the house recording that plays it, kept out of the public package.
+        private static readonly Dictionary<string, string> HouseMusic = new Dictionary<string, string>
+        {
+            ["dia"] = "inicio", ["noite"] = "inicio-noite", ["biblioteca"] = "biblioteca", ["saves"] = "saves", ["party"] = "party"
+        };
         private MediaPlayer music;
         private string musicTrack = "";
         private bool effectsEnabled;
@@ -75,7 +81,7 @@ namespace RetroHub.Xbox
             StopAudio();
             soundPack.Clear();
             missingCues.Clear();
-            usbTracks.Clear();
+            recordings.Clear();
         }
 
         private void MusicUnavailable(MediaPlayer failed)
@@ -96,9 +102,9 @@ namespace RetroHub.Xbox
             music?.Dispose();
             music = null;
             musicTrack = track;
-            if (track != "dia" && track != "noite" && track != "ssd") return;
-            usbTracks.TryGetValue(track, out var usbTrack);
-            if (track == "ssd" && usbTrack == null)
+            if (track != "ssd" && !HouseMusic.ContainsKey(track)) return;
+            recordings.TryGetValue(track, out var recording);
+            if (track == "ssd" && recording == null)
             {
                 MusicUnavailable(null);
                 return;
@@ -112,23 +118,37 @@ namespace RetroHub.Xbox
                 {
                     _ = dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => MusicUnavailable(failed));
                 };
-                music.Source = usbTrack != null ? MediaSource.CreateFromStorageFile(usbTrack) :
+                music.Source = recording != null ? MediaSource.CreateFromStorageFile(recording) :
                     MediaSource.CreateFromUri(new Uri("ms-appx:///Web/audio/" + track + ".mp3"));
                 music.Play();
             }
             catch (Exception) { MusicUnavailable(music); }
         }
 
+        private async Task LoadHouseMusicAsync()
+        {
+            try
+            {
+                var folder = await ApplicationData.Current.LocalFolder.TryGetItemAsync("nativos") as StorageFolder;
+                if (folder == null) return;
+                foreach (var track in HouseMusic)
+                    if (await folder.TryGetItemAsync("musica-" + track.Value + ".mp3") is StorageFile file) recordings[track.Key] = file;
+            }
+            catch (Exception) { /* Music is optional. */ }
+        }
+
         private async Task LoadSoundPackAsync()
         {
+            await LoadHouseMusicAsync();
             if (catalog.Avatars == null) return;
             // The public package has no recordings, so the SSD may carry the day and night tracks.
             foreach (var track in new[] { "ssd", "dia", "noite" })
             {
+                if (recordings.ContainsKey(track)) continue;
                 try
                 {
                     var name = track == "ssd" ? "music.wav" : track + ".wav";
-                    if (await catalog.Avatars.TryGetItemAsync(name) is StorageFile file) usbTracks[track] = file;
+                    if (await catalog.Avatars.TryGetItemAsync(name) is StorageFile file) recordings[track] = file;
                 }
                 catch (Exception) { /* The packaged tracks remain available. */ }
             }
@@ -205,6 +225,12 @@ namespace RetroHub.Xbox
             Window.Current.CoreWindow.KeyDown += OnKeyDown;
             SystemNavigationManager.GetForCurrentView().BackRequested += (sender, args) => args.Handled = true;
             input.Pressed += OnInput;
+            Application.Current.Suspending += SuspendLibrary;
+            Application.Current.Resuming += async (sender, args) => await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+            {
+                librarySuspended = false;
+                UpdateInput();
+            });
         }
 
         public async void ActivatePage(bool returning, string attempt)
@@ -228,7 +254,7 @@ namespace RetroHub.Xbox
                 return;
 
             started = true;
-            await Task.WhenAll(StartBrowserAsync(), LoadCatalogAsync());
+            await Task.WhenAll(StartBrowserAsync(), LoadCatalogAsync(), LoadLibraryConfigAsync());
             await CheckSaveProbeAsync();
         }
 
@@ -248,7 +274,11 @@ namespace RetroHub.Xbox
                 launchAttempt = null;
             }
             input.SetActive(visible && active);
-            if (!visible || !active) StopAudio();
+            if (!visible || !active)
+            {
+                StopAudio();
+                _ = StopLibraryAsync();
+            }
             Send("active", new JsonObject { ["active"] = JsonValue.CreateBooleanValue(visible && active) });
             if (visible && active)
                 InputAnchor.Focus(FocusState.Programmatic);
@@ -322,6 +352,8 @@ namespace RetroHub.Xbox
                     if (kind == CoreWebView2ProcessFailedKind.RenderProcessExited && !rendererRetried)
                     {
                         StopAudio();
+                        libraryProfile = false;
+                        _ = StopLibraryAsync();
                         rendererRetried = true;
                         pageReady = false;
                         core.Reload();
@@ -381,8 +413,10 @@ namespace RetroHub.Xbox
             return true;
         }
 
-        private async Task LoadCatalogAsync()
+        private async Task LoadCatalogAsync(bool preserve = false)
         {
+            catalogLoaded = false;
+            if (!preserve) libraryOriginals.Clear();
             try
             {
                 ClearAudio();
@@ -396,6 +430,13 @@ namespace RetroHub.Xbox
             }
 
             await LoadLocalCoversAsync();
+            guestSaves = await PrepareGuestSavesAsync();
+            improvements = await ReadImprovementsAsync();
+            await PublishCatalogAsync(preserve);
+        }
+
+        private async Task PublishCatalogAsync(bool preserve)
+        {
             var systems = new JsonArray();
             var grouped = catalog.Games.Select((game, id) => new { game, id }).ToLookup(item => item.game.System);
             foreach (var system in catalog.Systems)
@@ -413,6 +454,8 @@ namespace RetroHub.Xbox
                         ["developer"] = JsonValue.CreateStringValue(item.game.Developer),
                         ["base"] = JsonValue.CreateStringValue(item.game.OriginalKey ?? ""),
                         ["kind"] = JsonValue.CreateStringValue(item.game.Kind ?? ""),
+                        ["libraryId"] = JsonValue.CreateStringValue(BloomLibrary.SourceId(item.game) ?? ""),
+                        ["libraryOwned"] = JsonValue.CreateBooleanValue(item.game.BloomId != null),
                         ["core"] = JsonValue.CreateStringValue(item.game.System.Core.Replace("_libretro.dll", "").Replace(".dll", "")),
                         ["cover"] = JsonValue.CreateBooleanValue(item.game.CoverPath != null ||
                             localCovers.Find(system.Name, item.game.RomPath) != null)
@@ -422,10 +465,9 @@ namespace RetroHub.Xbox
                 systems.Add(new JsonObject { ["name"] = JsonValue.CreateStringValue(system.Name), ["games"] = games });
             }
             serializedSystems = systems;
-            guestSaves = await PrepareGuestSavesAsync();
-            improvements = await ReadImprovementsAsync();
             catalogLoaded = true;
-            SendCatalog();
+            SendCatalog(preserve);
+            await SendLibraryStateAsync();
             RefreshDiagnostics();
         }
 
@@ -442,7 +484,7 @@ namespace RetroHub.Xbox
                 }
 
                 var path = request.AbsolutePath;
-                if (path == "/index.html" || path == "/app.css" || path == "/app.js" || path == "/plus.js" || path == "/launch.js" || path == "/memories.js" || path == "/nativos.js" || path == "/lojas.js" || path == "/icons.js" || path == "/store.js" || path == "/genres.js" || path == "/details.js" || path == "/details.css" || path == "/guide.js" || path == "/favorites.js" || path == "/pad.js" ||
+                if (path == "/index.html" || path == "/app.css" || path == "/app.js" || path == "/plus.js" || path == "/launch.js" || path == "/memories.js" || path == "/nativos.js" || path == "/lojas.js" || path == "/icons.js" || path == "/store.js" || path == "/genres.js" || path == "/details.js" || path == "/details.css" || path == "/guide.js" || path == "/favorites.js" || path == "/progress.js" || path == "/library.js" || path == "/pad.js" ||
                     path == "/score.js" || path == "/party.svg" || path == "/logo-xbox.svg" || path == "/logo-switch.svg" || path == "/mark-xbox.svg" || path == "/mark-switch.svg" || path == "/profile.svg" || path == "/fredoka.woff2" || path == "/nunito.woff2")
                 {
                     var contentType = path.EndsWith(".svg", StringComparison.Ordinal) ? "image/svg+xml" :
@@ -635,6 +677,15 @@ namespace RetroHub.Xbox
                     NativeScreen.Visibility = Visibility.Collapsed;
                     UpdateInput();
                     SendCatalog();
+                    await SendLibraryStateAsync();
+                    break;
+                case "libraryProfile":
+                case "librarySync":
+                case "libraryTem":
+                case "libraryDownload":
+                case "libraryRemove":
+                case "libraryPause":
+                    await HandleLibraryAsync(message.GetNamedString("type"), message);
                     break;
                 case "party":
                     await PollPartyAsync();
@@ -652,6 +703,7 @@ namespace RetroHub.Xbox
                     break;
                 case "rescan":
                     if (!catalogLoaded || launching) break;
+                    await StopLibraryAsync();
                     catalogLoaded = false;
                     lastError = null;
                     await LoadCatalogAsync();
@@ -694,13 +746,14 @@ namespace RetroHub.Xbox
             }
         }
 
-        private void SendCatalog()
+        private void SendCatalog(bool preserve = false)
         {
             if (!pageReady || !catalogLoaded)
                 return;
             Send("catalog", new JsonObject
             {
                 ["systems"] = serializedSystems,
+                ["preserve"] = JsonValue.CreateBooleanValue(preserve),
                 ["returnedAttempt"] = JsonValue.CreateStringValue(returnedAttempt ?? ""),
                 ["capacity"] = JsonValue.CreateStringValue(catalog.Capacity),
                 ["improvements"] = improvements,
@@ -817,6 +870,7 @@ namespace RetroHub.Xbox
             openingPort = true;
             try
             {
+                await StopLibraryAsync();
                 var manager = new Windows.Management.Deployment.PackageManager();
                 var package = manager.FindPackagesForUser("", family).FirstOrDefault();
                 if (package != null)
@@ -887,6 +941,7 @@ namespace RetroHub.Xbox
             var launched = false;
             try
             {
+                await StopLibraryAsync();
                 var uri = LaunchLink.Create(catalog.Drive, game, attempt, ownSaves ? await PlayerConfigAsync(player) : null);
                 var support = await Launcher.QueryUriSupportAsync(uri, LaunchQuerySupportType.Uri);
                 if (support == LaunchQuerySupportStatus.AppNotInstalled || support == LaunchQuerySupportStatus.NotSupported)

@@ -42,9 +42,13 @@ test("keyboard and native controller move semantic focus and confirm only once",
   await page.keyboard.press("F2");
   assert.equal(await page.locator('#plus[data-view="card"]').isVisible(), true);
   await page.keyboard.press("Escape");
+  // Segurar o botão abre os detalhes, sem emendar no jogo.
   await page.keyboard.down("Enter");
   await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
+  assert.equal(await page.locator('#plus[data-view="card"]').isVisible(), true);
+  assert.deepEqual(await launches(), []);
+  await page.keyboard.press("Enter");
   assert.deepEqual(await launches(), [1]);
 });
 
@@ -71,11 +75,14 @@ test("A launches directly from results, a failure leaves the selection ready to 
   assert.deepEqual(await launches(), [1,1]);
 });
 
-test("the game preview in Biblioteca completa offers View and opens the highlighted game with A", async t => {
+test("the game preview in Biblioteca completa opens the details with A and only then plays", async t => {
   const {page, press, launches} = await start(t);
-  await press("a","a","left","up","up","right","right","view");
+  await press("a","a","left","up","up","right","right");
+  assert.match(await page.locator("#browse-action").innerText(), /Detalhes/);
+  await press("a");
   assert.equal(await page.locator('#plus[data-view="card"]').isVisible(), true);
-  await press("b","a");
+  assert.deepEqual(await launches(), []);
+  await press("a");
   assert.deepEqual(await launches(), [1]);
 });
 
@@ -93,7 +100,7 @@ test("the preview shows the region before launch even if two games have the same
   const {page, press, send} = await start(t);
   await press("a","a","left","up","up","right","right");
   assert.match(await page.locator("#platforms .focused").innerText(), /Europe/);
-  await press("a");
+  await press("a","a");
   await send({type:"launched",id:1,attempt:await attempt(page)});
   await send({type:"active",active:false});
   await send({type:"active",active:true});
@@ -113,7 +120,7 @@ for (const index of [0,1]) {
     await press("view","down","down","a","b");
     assert.equal(await page.locator("#platforms .game-preview").count(),1);
     assert.match(await page.locator("#platforms .focused").innerText(), index ? /USA/ : /Europe/);
-    await press("a");
+    await press("a","a");
     assert.deepEqual(await launches(),[1-index]);
   });
 }
@@ -585,10 +592,9 @@ test("automatic theme and music follow the console clock at 07:00 and 21:00", as
   await page.clock.install({time:new Date(2026,0,1,6,59,50)});
   await page.reload();
   await send({type:"catalog",systems,message:""});
-  await press("a",...music,...musicRow);
-  assert.equal(await theme(page),"dark");
   assert.equal(await soundtrack(page),"off");
-  await press("right");
+  await press("a");
+  assert.equal(await theme(page),"dark");
   assert.equal(await soundtrack(page),"noite");
   await page.clock.fastForward(15000);
   assert.equal(await theme(page),"light");
@@ -596,6 +602,37 @@ test("automatic theme and music follow the console clock at 07:00 and 21:00", as
   await page.clock.fastForward(14*3600000);
   assert.equal(await theme(page),"dark");
   assert.equal(await soundtrack(page),"noite");
+});
+
+test("each place has its music, quick visits keep the current one and missing recordings fall back", async t => {
+  const {page,press,send} = await start(t);
+  await page.clock.install({time:new Date(2026,0,1,10)});
+  await page.reload();
+  await send({type:"catalog",systems,message:""});
+  await press("a");
+  assert.equal(await soundtrack(page),"dia");
+  const visit = async place => {
+    await page.evaluate(name=>{closePanel();browse.hidden=saves.hidden=true;
+      if(name==="saves")saves.hidden=false;if(name==="browse")browse.hidden=false;if(name==="party")showPanel("party");},place);
+  };
+  await visit("browse");
+  await page.clock.fastForward(300);
+  assert.equal(await soundtrack(page),"dia");
+  await visit("home");
+  await page.clock.fastForward(1000);
+  assert.equal(await soundtrack(page),"dia");
+  for (const [place,track] of [["browse","biblioteca"],["saves","saves"],["party","party"],["home","dia"]]) {
+    await visit(place);
+    await page.clock.fastForward(1000);
+    assert.equal(await soundtrack(page),track);
+  }
+  await visit("saves");
+  await page.clock.fastForward(1000);
+  await send({type:"musicUnavailable",track:"saves"});
+  assert.equal(await soundtrack(page),"dia");
+  await send({type:"musicUnavailable",track:"dia"});
+  assert.equal(await soundtrack(page),"off");
+  assert.doesNotMatch(await page.locator("#status").innerText(),/tocar|Faixa/);
 });
 
 test("manual theme, music and muted effects survive a profile round trip independently", async t => {
@@ -607,35 +644,37 @@ test("manual theme, music and muted effects survive a profile round trip indepen
   assert.equal(await theme(page),"light");
   await page.evaluate(()=>{messages.length=0;});
   await press(...music,...musicRow,"right","right");
-  assert.equal(await soundtrack(page),"dia");
+  assert.equal(await soundtrack(page),"ssd");
   assert.equal(await page.evaluate(()=>messages.some(m=>m.type==="sound")),false);
   await send({type:"active",active:false});
   assert.equal(await soundtrack(page),"off");
   await send({type:"active",active:true});
-  assert.equal(await soundtrack(page),"dia");
+  assert.equal(await soundtrack(page),"ssd");
   await press("menu","up","down","a");
   assert.equal(await theme(page),"dark");
-  assert.equal(await soundtrack(page),"off");
+  assert.equal(await soundtrack(page),"noite");
   await press("up","a");
   assert.equal(await theme(page),"light");
-  assert.equal(await soundtrack(page),"dia");
-  await press(...music,...musicRow,"right");
-  assert.equal(await soundtrack(page),"noite");
-  await press("right");
   assert.equal(await soundtrack(page),"ssd");
-  await press("right");
+  await press(...music,...musicRow,"left");
   assert.equal(await soundtrack(page),"off");
 });
 
-test("legacy SSD music and profile style wait for selection even on a fresh WebView", async t => {
+test("older music choices keep working and wait for the profile", async t => {
   const {page,press,send} = await start(t);
-  await page.evaluate(()=>{
-    localStorage.setItem("active-profile",JSON.stringify("Ronaldo"));
-    localStorage.setItem("Ronaldo:style",JSON.stringify({music:"Ligada",accent:"Uva"}));
-    localStorage.setItem("Ronaldo:bloom-settings",JSON.stringify({theme:"dark",sound:false}));
-  });
-  await page.reload();
-  await send({type:"catalog",systems,message:""});
+  const reopen = async music => {
+    await page.evaluate(choice=>{
+      localStorage.setItem("active-profile",JSON.stringify("Ronaldo"));
+      localStorage.setItem("Ronaldo:style",JSON.stringify({music:choice,accent:"Uva"}));
+      localStorage.setItem("Ronaldo:bloom-settings",JSON.stringify({theme:"dark",sound:false}));
+    },music);
+    await page.reload();
+    await send({type:"catalog",systems,message:""});
+  };
+  await reopen("Easy Lemon");
+  await press("a");
+  assert.match(await soundtrack(page),/^(dia|noite)$/);
+  await reopen("Ligada");
   assert.equal(await soundtrack(page),"off");
   assert.notEqual(await page.locator("html").getAttribute("data-accent"),"Uva");
   await press("a");

@@ -14,6 +14,7 @@ namespace RetroHub.Xbox
     internal sealed class UsbCatalog
     {
         private StorageFolder library;
+        private IReadOnlyList<GameSystem> configuredSystems = Array.Empty<GameSystem>();
         public StorageFolder Root { get; private set; }
         public StorageFolder Avatars { get; private set; }
         public StorageFolder Artwork { get; private set; }
@@ -26,6 +27,7 @@ namespace RetroHub.Xbox
         public string Issue { get; private set; }
         public List<GameSystem> Systems { get; } = new List<GameSystem>();
         public List<Game> Games { get; } = new List<Game>();
+        public Dictionary<string, BloomRecord> BloomGames { get; } = new Dictionary<string, BloomRecord>(StringComparer.OrdinalIgnoreCase);
 
         // Older SSD indexes include the administrator QR. Never forward it to WebView.
         private static string PublicExtras(string raw)
@@ -47,7 +49,9 @@ namespace RetroHub.Xbox
         {
             Capacity = "";
             Systems.Clear();
+            configuredSystems = Array.Empty<GameSystem>();
             Games.Clear();
+            BloomGames.Clear();
             Issue = null;
             Root = null;
             Avatars = null;
@@ -77,7 +81,7 @@ namespace RetroHub.Xbox
                     if (drivePath == null || drivePath.Length != 3 || drivePath[1] != ':')
                         throw new InvalidDataException("A unidade do SSD não tem uma letra.");
                     var config = await folder.GetFileAsync("es_systems.cfg");
-                    var systems = Catalog.ReadSystems(await FileIO.ReadTextAsync(config));
+                    configuredSystems = Catalog.ReadSystems(await FileIO.ReadTextAsync(config));
 
                     library = folder;
                     Root = device;
@@ -118,14 +122,14 @@ namespace RetroHub.Xbox
                     }
                     try
                     {
-                        var props = await device.Properties.RetrievePropertiesAsync(new[] { "System.FreeSpace", "System.Capacity" });
-                        if (props["System.FreeSpace"] is ulong free && props["System.Capacity"] is ulong total)
-                            Capacity = (free >> 30) + " GiB livres de " + (total >> 30) + " GiB";
+                        var space = await LibraryDrive.SpaceAsync(device);
+                        Capacity = (space.Item1 >> 30) + " GiB livres de " + (space.Item2 >> 30) + " GiB";
                     }
                     catch (Exception) { Capacity = ""; }
                     Drive = drivePath[0];
                     Issue = null;
-                    await ReadGamesAsync(systems);
+                    await ReadGamesAsync(configuredSystems);
+                    await ReadBloomGamesAsync();
                     return;
                 }
                 catch (Exception error)
@@ -180,6 +184,52 @@ namespace RetroHub.Xbox
                 Issue = invalid + " entradas ou capas ignoradas.";
             if (unavailable > 0)
                 Issue = (Issue == null ? "" : Issue + " ") + unavailable + " listas indisponíveis. " + detail;
+        }
+
+        private async Task ReadBloomGamesAsync()
+        {
+            foreach (var platform in BloomLibrary.Systems)
+            {
+                var fallback = platform.GameSystem;
+                try
+                {
+                    if (!(await Root.TryGetItemAsync(fallback.Folder) is StorageFolder folder)) continue;
+                    foreach (var item in await folder.GetFoldersAsync())
+                    {
+                        if (!item.Name.StartsWith(BloomLibrary.PublishedPrefix, StringComparison.OrdinalIgnoreCase)) continue;
+                        try
+                        {
+                            var record = await LibraryDrive.ReadRecordAsync(platform, item);
+                            if (record == null || BloomGames.ContainsKey(record.Id)) continue;
+                            if (await LibraryDrive.IsCompleteAsync(item, record)) RegisterBloomGame(record);
+                            else BloomGames.Add(record.Id, record);
+                        }
+                        catch (Exception) { /* Uma pasta do Bloom com erro não impede a leitura das outras. */ }
+                    }
+                }
+                catch (Exception) { /* A biblioteca do RetroPass continua disponível. */ }
+            }
+        }
+
+        public void RegisterBloomGame(BloomRecord record)
+        {
+            BloomGames[record.Id] = record;
+            if (Games.Any(game => string.Equals(game.BloomId, record.Id, StringComparison.OrdinalIgnoreCase))) return;
+            var fallback = record.System.GameSystem;
+            var system = configuredSystems.FirstOrDefault(item => string.Equals(item.Folder, fallback.Folder,
+                StringComparison.OrdinalIgnoreCase)) ?? fallback;
+            if (!Systems.Contains(system)) Systems.Add(system);
+            Games.Add(record.ToGame(system));
+        }
+
+        public void UnregisterBloomGame(string id)
+        {
+            BloomGames.Remove(id);
+            var index = Games.FindIndex(game => string.Equals(game.BloomId, id, StringComparison.OrdinalIgnoreCase));
+            if (index < 0) return;
+            var system = Games[index].System;
+            Games.RemoveAt(index);
+            if (!Games.Any(game => game.System == system)) Systems.Remove(system);
         }
 
         public async Task<IRandomAccessStream> ReadCoverAsync(Game game)

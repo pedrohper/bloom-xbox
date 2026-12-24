@@ -35,7 +35,6 @@ test("offline store without SSD keeps a readable fallback and blocks launches",a
   await page.waitForSelector("#grid .focused .art span");
   await press("view");
   assert.match(await page.locator("#plus .pills").innerText(),/Xbox/);
-  await press("b");
   await press("a");
   assert.match(await page.locator("#plus").innerText(),/modo normal/);
   assert.deepEqual(await launches(),[]);

@@ -2,6 +2,9 @@ import http from 'node:http';
 import https from 'node:https';
 import {rotateDevices,identifyPhone,mobileRead,mobileWrite,franchise} from './mobile.mjs';
 import {gameIndex,syncAvatars,syncFavorites} from './favorites.mjs';
+import {syncProgress} from './progress.mjs';
+import {currentSuggestion,suggest} from './suggestion.mjs';
+import {matchAchievements,readAchievements} from './achievements.mjs';
 import {mobileFile} from './pwa.mjs';
 import fs from 'node:fs';
 import {join} from 'node:path';
@@ -25,6 +28,19 @@ const favoriteGames=gameIndex(catalog);
 const favoritesFile=join(root,'favorites-key');
 const favoritesKey=fs.existsSync(favoritesFile)?fs.readFileSync(favoritesFile,'utf8').trim():null;
 if(favoritesKey!==null&&(favoritesKey.length<32||[secret,management].includes(favoritesKey)))throw Error('Chave dos favoritos inválida.');
+// Opcional: {"profile","user","key"} da conta do RetroAchievements. Sem o arquivo, ninguém consulta nada.
+const achievementsFile=join(root,'retroachievements.json');
+const achievements={profile:null,games:new Map()};
+async function refreshAchievements(){
+ if(!fs.existsSync(achievementsFile))return;
+ try{
+  const account=JSON.parse(fs.readFileSync(achievementsFile,'utf8'));
+  achievements.games=matchAchievements(await readAchievements(account),catalog);
+  achievements.profile=account.profile;
+ }catch(error){console.error('[conquistas]',error instanceof SyntaxError?'arquivo inválido':error.message);}
+}
+void refreshAchievements();
+setInterval(refreshAchievements,30*60000).unref();
 const context={pool:catalog.filter(g=>g.players>=2),games:new Map(catalog.map(g=>[g.id,g]))};
 const filename=join(root,'party.json');
 function persist(draft){
@@ -62,6 +78,12 @@ async function favorites(req,send){
   const body=JSON.parse(Buffer.concat(chunks).toString());
   if(!body||typeof body!=='object')return send(400,{});
   const draft=structuredClone(state),now=Date.now(),result={...syncFavorites(draft,body,favoriteGames,now),avatars:syncAvatars(draft,body.avatars,now)};
+  // Quem ainda usa a versão anterior do app não manda progresso nem espera por ele.
+  if(body.progress!==undefined){
+   result.progress=syncProgress(draft,body.profile,body.progress,favoriteGames,now,achievements.profile===body.profile?achievements.games:undefined);
+   if(body.suggest!==undefined)suggest(draft,{profile:body.profile,device:body.progress.device,game:body.suggest},favoriteGames,now);
+   result.suggestion=currentSuggestion(draft,favoriteGames,now);
+  }
   if(JSON.stringify(draft)!==JSON.stringify(state)){
    try{persist(draft);}catch{return send(503,{});}
    state=draft;

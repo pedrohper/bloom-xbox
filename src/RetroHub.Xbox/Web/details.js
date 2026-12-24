@@ -66,11 +66,14 @@ function fact(icon, text, name="") {
   return row;
 }
 const hasFeatures = game => !!(game.storeGame || game.native);
+const ownProgress = record => [
+  record.stage && record.stage !== "Sem marca" && fact("bookmark",record.stage,"Progresso"),
+  record.rating && fact("star",record.rating + " / 5","Sua nota")];
 function gameFacts(game, about, record) {
   const players = game.tags?.[0] > 0 && fact("players",playersLabel(game.tags[0]));
   if (hasFeatures(game)) {
     const has = new Set(about.features);
-    return [players, ...[...has].filter(f => FEATURES[f] && !has.has(SUPERSEDED[f])).slice(0,MAX_FEATURES).map(f => fact(...FEATURES[f]))];
+    return [players, ...ownProgress(record), ...[...has].filter(f => FEATURES[f] && !has.has(SUPERSEDED[f])).slice(0,MAX_FEATURES).map(f => fact(...FEATURES[f]))];
   }
   const lastSave = ownSave(game)?.history[0];
   return [players,
@@ -78,8 +81,9 @@ function gameFacts(game, about, record) {
     fact("cloudSave",separates(game) ? player(partyContext()) : "Compartilhados","Saves"),
     lastSave && fact("clock",stamp(lastSave.date) + " · " + deviceName(lastSave.device),"Último save"),
     record.confirmed && fact("clock",matches(record.confirmed)),
-    record.stage && record.stage !== "Sem marca" && fact("bookmark",record.stage,"Progresso"),
-    record.rating && fact("star",record.rating + " / 5","Sua nota"),
+    playedMs(game) >= 60000 && fact("clock",lengthOf(playedMs(game)),"Tempo de jogo"),
+    achievementsOf(game) && fact("trophy",achievementsOf(game).won + " de " + achievementsOf(game).total,"Conquistas"),
+    ...ownProgress(record),
     game.core && fact("chip",game.core,"Emulador")];
 }
 function section(name, title, ...content) {

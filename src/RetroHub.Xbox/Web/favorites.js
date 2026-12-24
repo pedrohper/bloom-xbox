@@ -1,6 +1,7 @@
 "use strict";
 // Favoritos e ícones de perfil iguais em todos os aparelhos. A Festa guarda tudo; este arquivo guarda o que ainda não foi enviado.
-const FAVORITES_EVERY = 60000;
+// Curto porque uma sugestão do celular chega na mesma resposta.
+const FAVORITES_EVERY = 15000;
 let sentFavorites = null, favoritesTimer;
 
 function favoriteRef(game) {
@@ -56,7 +57,7 @@ function sendFavorites() {
   const avatarsNow = avatarsToSend();
   sentFavorites = {profile, pending, avatars:avatarsNow};
   const changes = Object.entries(pending).map(([game, change]) => ({game, ...change}));
-  post("favorites", {body:JSON.stringify({profile, changes, avatars:avatarsNow})});
+  post("favorites", {body:JSON.stringify({profile, changes, avatars:avatarsNow, progress:progressToSend()})});
 }
 setInterval(sendFavorites, FAVORITES_EVERY);
 
@@ -69,11 +70,24 @@ function mergeFavorites(local, sync, sent, answer) {
   const add = wanted.filter(refs => !refs.some(ref => keep.includes(ref) || pending[ref]?.value === false));
   return {keep, add, sync:{pending, unknown}};
 }
+let waitingSuggestion = null;
+/** Um jogo sugerido no celular espera a pessoa voltar ao Início: nunca aparece por cima de outra tela. */
+function receiveSuggestion(suggestion) {
+  if (suggestion && suggestion.device !== progressDevice() && suggestion.at > readValue("suggestion-seen",0)) waitingSuggestion = suggestion;
+  if (!waitingSuggestion || page !== 0 || pendingLaunch || trail.length || ![diagnostics,avatars,saves,browse].every(el => el.hidden)) return;
+  const {id, files, profile:from, at} = waitingSuggestion;
+  waitingSuggestion = null;
+  remember("suggestion-seen",at);
+  const refs = [id, ...files], game = everything().find(g => refs.includes(favoriteRef(g)));
+  if (game) { sound("open"); showPanel("suggestion",{game,from}); }
+}
 function receiveFavorites(answer) {
   const sent = sentFavorites;
   sentFavorites = null;
   if (!sent || !Array.isArray(answer?.favorites) || !Array.isArray(answer.unknown) || sent.profile !== profile) return;
   receiveAvatars(sent.avatars, answer.avatars);
+  receiveProgress(answer.progress);
+  receiveSuggestion(answer.suggestion);
   const merged = mergeFavorites(favorites.map(favoriteRef), readFavoriteSync(), sent.pending, answer);
   remember(scoped("favorite-sync"), merged.sync);
   const keep = favorites.filter(game => merged.keep.includes(favoriteRef(game)));

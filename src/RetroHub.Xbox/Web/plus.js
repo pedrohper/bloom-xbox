@@ -22,14 +22,17 @@ setInterval(pollPanel,5000);
 const currentGame = () => page === 1 ? games()[gameIndex] : shelf[cursor];
 const entryFor = g => records[g.key] ?? {};
 const selectedProfile = () => profile === "Festa";
+const musicChoices = ["Automática","Desligada","SSD"];
 function refreshProfile() {
   records = readValue(scoped("records"), {});
   sessions = readValue(scoped("sessions"), []);
   setTimeout(sendFavorites);
+  libraryProfileChanged();
   prefs = readPrefs();
   const savedStyle = playerChosen ? readValue(scoped("style"), {}) : {};
   styles = typeof savedStyle === "object" && !Array.isArray(savedStyle) ? savedStyle : {};
   if (styles.music === "Ligada") styles.music = "SSD";
+  if (!musicChoices.includes(styles.music)) styles.music = "Automática";
   for (const k of ["accent","background","contrast","size"]) root.dataset[k] = styles[k] || "";
   photo.alt = profile;
   photo.parentElement.title = profile;
@@ -94,6 +97,7 @@ function setStyle(k,v) {
 function updateRecord(game, patch) {
   records[game.key] = {...entryFor(game),...patch};
   remember(scoped("records"),records);
+  noteProgress(game,patch);
   renderPanel();
 }
 const pickOne = values => values[Math.floor(Math.random()*values.length)];
@@ -174,10 +178,13 @@ function renderPanel() {
     title("Ajustes",profile);
     hero(icon(avatar)); text("Os ajustes ficam neste perfil.");
     goto("Perfis e avatar","profiles",profile); goto("Aparência","style",themes[prefs.theme]);
-    goto("Som e música","audio",styles.music||"Desligada"); goto("Sistema e SSD","network",all.length.toLocaleString("pt-BR")+" jogos");
+    goto("Som e música","audio",styles.music); goto("Sistema e SSD","network",all.length.toLocaleString("pt-BR")+" jogos");
+    if(libraryScreen())goto(libraryTitle,"library");
     goto("Bloom Doctor","doctor","Jogos com problema");
     if(!partyContext())goto("Conquistas e retomada","resume");
     add("Primeiros passos",openGuide);
+  } else if (kind.startsWith("library")) {
+    renderLibraryPanel(kind,data,{title,text,add,actions},state);
   } else if (kind==="guide") {
     renderGuide(state,{title,side,list,add});
   } else if (kind==="xboxOnly") {
@@ -232,8 +239,8 @@ function renderPanel() {
     title("Som e música",profile); hero(icon(avatar));
     footer="← →  Alterar       A  Avançar       B  Voltar";
     cycle("Sons da interface",["Ativados","Desativados"],prefs.sound?"Ativados":"Desativados",v=>setPref("sound",v==="Ativados"));
-    cycle("Música ambiente",["Desligada","Automática","Easy Lemon","Clair de lune","SSD"],styles.music||"Desligada",v=>{setStyle("music",v);ambient();});
-    text("Automática toca Easy Lemon das 7h às 21h e Clair de lune à noite. SSD toca music.wav de BloomAvatars.");
+    cycle("Música ambiente",musicChoices,styles.music,v=>{setStyle("music",v);ambient();});
+    text("Automática muda com a tela e, no Início, com a hora do dia. SSD toca music.wav de BloomAvatars.");
   } else if (kind==="filter") {
     title("Buscar e sortear","Ajuste com ← →");
     const found=filteredGames(data);
@@ -269,13 +276,14 @@ function renderPanel() {
     const button=(icon,name,action,toggle)=>actions.push({icon,name,action,toggle});
     if(g.storeGame)button("store","Onde jogar",()=>launchGame(g));
     else if(g.native)button(g.wanted?"bookmark":"controller",g.wanted?"Ver situação":"Onde jogar",()=>launchGame(g));
-    else button("play","Jogar",()=>launchGame(g));
+    else if(!g.libraryRemote)button("play","Jogar",()=>launchGame(g));
     if(g.port && personal)button("controller","Port",()=>showPanel("port",g));
     if(g.mods)button("mods","Mods",()=>showPanel("mods",g));
     const saveIndex=saved.indexOf(ownSave(g));
     if(saveIndex>=0)button("cloudSave","Ver saves",()=>{closePanel();slot=saveIndex;savesOrigin=g;openSaves();});
-    if(personal || !g.storeGame)button("more","Mais opções",()=>showPanel("more",g));
-    if(personal)button(favorites.includes(g)?"star":"starOutline","Favorito",()=>{toggleFavorite(g);draw();renderPanel();},favorites.includes(g));
+    libraryCardActions(g,button);
+    if(!g.libraryRemote && (personal || !g.storeGame))button("more","Mais opções",()=>showPanel("more",g));
+    if(personal && !g.libraryRemote)button(favorites.includes(g)?"star":"starOutline","Favorito",()=>{toggleFavorite(g);draw();renderPanel();},favorites.includes(g));
     state.actions=actions;state.size=actions.length;state.width=actions.length;
     state.index=Math.max(0,Math.min(actions.length-1,state.index));
     return drawDetails(host,g,actions,state.index,rec);
@@ -459,6 +467,12 @@ function renderPanel() {
       add(issue,()=>recordResult(data,issue));
     add("Sem confirmação",popPanel);
     footer="A  Registrar resultado       B  Sair sem confirmar";
+  } else if(kind==="suggestion") {
+    const {game,from}=data;
+    title(from+" sugeriu",displayTitle(game.name));
+    hero(cover(game));
+    add("Ver o jogo",()=>{popPanel();openCard(game);});
+    add("Agora não",popPanel);
   } else if(kind==="switchOnly") {
     const {lado}=data.native;
     title(data.wanted?"Na lista":"Joga no Switch",displayTitle(data.name));
@@ -602,17 +616,36 @@ function panelInput(key) {
   renderPanel();
 }
 let requestedTrack = "";
+// As gravações não vêm no pacote público: o que faltar neste console dá lugar à música do Início.
+const missingTracks = new Set();
+function placeTrack() {
+  if (trail.some(({kind}) => kind === "party")) return "party";
+  if (!saves.hidden) return "saves";
+  return page === 1 || !browse.hidden ? "biblioteca" : "";
+}
+function chosenTrack() {
+  if (!playerChosen || !windowActive || document.hidden) return "";
+  if (styles.music === "SSD") return "ssd";
+  if (styles.music !== "Automática") return "";
+  return [placeTrack(), isDaytime() ? "dia" : "noite"].find(track => track && !missingTracks.has(track)) || "";
+}
+function trackMissing(track) {
+  if (!requestedTrack || requestedTrack !== track) return;
+  if (track === "ssd") return notify("Não foi possível tocar BloomAvatars/music.wav no SSD.");
+  missingTracks.add(track);
+  ambient();
+}
+// Passar depressa por uma tela não troca a música.
+const trackDelay = 800;
+let trackTimer;
+function followPlace() {
+  clearTimeout(trackTimer);
+  trackTimer = setTimeout(() => { if (ready && chosenTrack() !== requestedTrack) ambient(); }, trackDelay);
+}
 function ambient(reset = false) {
+  if (reset) missingTracks.clear();
   const playing = playerChosen && windowActive && !document.hidden;
-  let track = "";
-  if (playing) {
-    switch (styles.music) {
-      case "Automática": track = isDaytime() ? "dia" : "noite"; break;
-      case "Easy Lemon": track = "dia"; break;
-      case "Clair de lune": track = "noite"; break;
-      case "SSD": track = "ssd"; break;
-    }
-  }
+  const track = chosenTrack();
   requestedTrack = track;
   post("ambient",{enabled:!!track, track, effects:playing && prefs.sound, reset});
 }

@@ -34,6 +34,9 @@
     <Compile Include="MainPage.xaml.cs" />
     <Compile Include="GamepadInput.cs" />
     <Compile Include="UsbCatalog.cs" />
+    <Compile Include="LibraryClient.cs" />
+    <Compile Include="LibraryDrive.cs" />
+    <Compile Include="MainPage.Library.cs" />
     <AppxManifest Include="Package.appxmanifest" />
     <Content Include="Assets\SplashScreen.png" />
     <Content Include="Assets\SplashScreen.scale-200.png" />
@@ -68,6 +71,8 @@
     <Content Include="Web\mark-switch.svg" />
     <Content Include="Web\guide.js" />
     <Content Include="Web\favorites.js" />
+    <Content Include="Web\progress.js" />
+    <Content Include="Web\library.js" />
     <Content Include="Web\move.wav" />
     <Content Include="Web\nunito-license.txt" />
     <Content Include="Web\nunito.woff2" />

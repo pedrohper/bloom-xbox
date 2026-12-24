@@ -40,6 +40,7 @@ namespace RetroHub.Core
         public int Year { get; internal set; }
         // Only mods have an original. It is the key of the untouched game.
         public string OriginalKey { get; internal set; }
+        public string BloomId { get; internal set; }
         public string Kind { get; internal set; }
         public string Key => System.Folder + "|" + RomPath;
     }
