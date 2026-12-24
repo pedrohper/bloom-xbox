@@ -18,6 +18,11 @@ function partyContext() {
 let guestSaves = false;
 const separates = game => guestSaves && game.core !== "xbsx2";
 const player = party => party ? "Festa" : profile;
+/** Os saves deste jogo na lista do SSD. Ela só tem os de Pedro e os compartilhados. */
+function ownSave(game) {
+  if (partyContext() || separates(game) && profile !== "Pedro") return undefined;
+  return saved.find(entry => entry.game === game);
+}
 function saveNotice(game) {
   if (guestSaves && !game) return "Saves de cada pessoa, menos no PlayStation 2";
   if (guestSaves) return separates(game) ? "Saves de " + player(partyContext()) : "Saves compartilhados";

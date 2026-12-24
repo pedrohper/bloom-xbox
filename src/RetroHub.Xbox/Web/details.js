@@ -72,9 +72,11 @@ function gameFacts(game, about, record) {
     const has = new Set(about.features);
     return [players, ...[...has].filter(f => FEATURES[f] && !has.has(SUPERSEDED[f])).slice(0,MAX_FEATURES).map(f => fact(...FEATURES[f]))];
   }
+  const lastSave = ownSave(game)?.history[0];
   return [players,
     game.visual && fact("screen",game.visual),
     fact("cloudSave",separates(game) ? player(partyContext()) : "Compartilhados","Saves"),
+    lastSave && fact("clock",stamp(lastSave.date) + " · " + deviceName(lastSave.device),"Último save"),
     record.confirmed && fact("clock",matches(record.confirmed)),
     record.stage && record.stage !== "Sem marca" && fact("bookmark",record.stage,"Progresso"),
     record.rating && fact("star",record.rating + " / 5","Sua nota"),

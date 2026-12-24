@@ -312,7 +312,7 @@ test("Festa hides screenshots, the album, save index metadata and resume actions
   assert.doesNotMatch(await panel.innerText(),/retomada/);
   await press("down","down","down","a");
   assert.match(await panel.innerText(),/Sistema/);
-  assert.doesNotMatch(await panel.innerText(),/Índice de saves|WebDAV|retomada/);
+  assert.doesNotMatch(await panel.innerText(),/Saves conferidos|WebDAV|retomada/);
 });
 
 test("Festa never puts personal save thumbnails on the idle screen", async t => {

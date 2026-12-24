@@ -272,8 +272,8 @@ function renderPanel() {
     else button("play","Jogar",()=>launchGame(g));
     if(g.port && personal)button("controller","Port",()=>showPanel("port",g));
     if(g.mods)button("mods","Mods",()=>showPanel("mods",g));
-    const saveIndex=personal ? saved.findIndex(s=>s.game===g) : -1;
-    if(saveIndex>=0)button("cloudSave","Ver saves",()=>{closePanel();slot=saveIndex;openSaves();});
+    const saveIndex=saved.indexOf(ownSave(g));
+    if(saveIndex>=0)button("cloudSave","Ver saves",()=>{closePanel();slot=saveIndex;savesOrigin=g;openSaves();});
     if(personal || !g.storeGame)button("more","Mais opções",()=>showPanel("more",g));
     if(personal)button(favorites.includes(g)?"star":"starOutline","Favorito",()=>{toggleFavorite(g);draw();renderPanel();},favorites.includes(g));
     state.actions=actions;state.size=actions.length;state.width=actions.length;
@@ -433,7 +433,7 @@ function renderPanel() {
       (mods.length?" e "+mods.length.toLocaleString("pt-BR")+" mods":""));
     text(connectedParty?"Festa conectada":"Festa sem conexão confirmada");
     if(!partyContext()) {
-      text(snapshot?"Índice de saves do SSD · "+snapshot:"Sem índice de saves");
+      text(snapshot?"Saves conferidos em "+snapshot:"Lista de saves indisponível");
       const sync=connectedParty && live?.health;
       text(sync?.online?"WebDAV · "+sync.matches+"/"+sync.total+" arquivos iguais ao último backup do Xbox · "+stamp(sync.checked):"WebDAV sem verificação recente");
       text("A comparação usa o backup, sem ler o console ao vivo.");

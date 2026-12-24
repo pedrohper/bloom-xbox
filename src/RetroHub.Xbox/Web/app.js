@@ -486,6 +486,9 @@ const saves = document.querySelector("#saves");
 const categories = document.querySelector("#categories");
 const platforms = document.querySelector("#platforms");
 let subset = null, groups = [], saved = [], category = 1, pick = 0, sidebar = false, slot = 0, snapshot = "";
+// Ficha que abriu os saves: Voltar devolve a pessoa a ela.
+let savesOrigin = null;
+const deviceName = device => ({xbox:"Xbox",switch:"Switch"})[device] ?? "Servidor";
 const stamp = date => new Date(date).toLocaleString("pt-BR", { day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit" });
 function label(tag, text) {
   const node = document.createElement(tag);
@@ -772,7 +775,7 @@ function openSaves() {
   if (guestSaves && profile !== "Pedro") return notify("Os saves de " + profile + " ficam só no SSD deste Xbox");
   saves.hidden = false;
   const count = document.querySelector("#saved-count");
-  count.textContent = snapshot ? saved.length + (saved.length === 1 ? " jogo" : " jogos") + "  ·  Índice de " + snapshot : "Índice indisponível";
+  count.textContent = snapshot ? saved.length + (saved.length === 1 ? " jogo" : " jogos") + "  ·  Conferidos em " + snapshot : "Lista de saves indisponível";
   const rail = document.querySelector("#cartridges");
   const info = document.querySelector("#save-info");
   rail.replaceChildren();
@@ -802,7 +805,7 @@ function openSaves() {
   }
   const summary = document.createElement("div");
   summary.append(label("strong",game.name),label("small",game.system+" · "+saveNotice(game)),
-    label("small",(latest.device === "xbox" ? "Xbox" : latest.device === "switch" ? "Switch" : "Servidor") + " · " + stamp(latest.date)),
+    label("small",deviceName(latest.device) + " · " + stamp(latest.date)),
     hint(label("b",""),editions.length>1?"A   Escolher edição":"A   Abrir jogo"));
   info.append(summary);
   const previous = document.createElement("aside");
@@ -816,8 +819,15 @@ function openSaves() {
   }
   info.append(previous);
 }
+function closeSaves() {
+  const game = savesOrigin;
+  savesOrigin = null;
+  saves.hidden = true;
+  sound("back");
+  openCard(game);
+}
 function savesInput(key) {
-  if (key === "b") { saves.hidden = true; return sound("back"); }
+  if (key === "b") return closeSaves();
   if (!saved.length) return;
   if (key === "a") {
     const {game,editions} = saved[slot];
@@ -838,7 +848,7 @@ function dockInput(key) {
   sound(key === "a" ? ({4:"controls"}[shortcut] ?? "open") : key === "b" ? "back" : "move");
   if (key === "a") {
     switch (shortcut) {
-      case 0: openSaves(); break;
+      case 0: savesOrigin = null; openSaves(); break;
       case 1: return showPanel("filter",{players:selectedProfile()?2:0});
       case 2: return showPanel("personal");
       case 3: openBrowse(); break;
