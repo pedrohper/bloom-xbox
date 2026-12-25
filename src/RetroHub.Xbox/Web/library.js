@@ -356,13 +356,26 @@ function libraryCardActions(game, button) {
   });
 }
 
+/** O servidor manda o QR Code pronto. Só entra na tela se for mesmo uma imagem embutida. */
+function libraryAddGames() {
+  const link = libraryServer?.adicionar;
+  return typeof link?.qr === "string" && link.qr.startsWith("data:image/svg+xml;base64,") ? link : null;
+}
+
 function renderLibraryPanel(kind, data, ui, state) {
-  const {title,text,add} = ui;
+  const {title,text,add,hero} = ui;
   if (kind === "library") {
     title(libraryTitle);
     if (!libraryOnline) text(libraryError || libraryOffline);
     for (const device of libraryDeviceIds) add(libraryDevices[device],()=>openLibraryDevice(device));
+    if (libraryAddGames()) add("Adicionar jogos",()=>showPanel("libraryAdd"));
     add("Lixeira",()=>showPanel("libraryTrash"));
+  } else if (kind === "libraryAdd") {
+    title("Adicionar jogos");
+    hero(libraryAddGames().qr);
+    text("Aponte a câmera do celular e escolha os arquivos.");
+    text("Os jogos aparecem aqui quando o envio terminar.");
+    add("Voltar",popPanel);
   } else if (kind === "libraryDevice") {
     const device = data, local = device === "xbox";
     const stats = local ? libraryState : libraryServer?.aparelhos.find(item=>item.id===device);

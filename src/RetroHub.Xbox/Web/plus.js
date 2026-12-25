@@ -197,7 +197,7 @@ function renderPanel() {
     if(!partyContext())goto("Conquistas e retomada","resume");
     add("Primeiros passos",openGuide);
   } else if (kind.startsWith("library")) {
-    renderLibraryPanel(kind,data,{title,text,add,actions},state);
+    renderLibraryPanel(kind,data,{title,text,add,hero,actions},state);
   } else if (kind==="guide") {
     renderGuide(state,{title,side,list,add});
   } else if (kind==="xboxOnly") {

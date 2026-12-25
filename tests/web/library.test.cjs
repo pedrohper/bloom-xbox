@@ -201,3 +201,26 @@ test("reler o SSD após baixar conserva a ficha e o jogo selecionado",async t=>{
   assert.equal(await app.page.locator("#plus h2").innerText(),"Mario");
   assert.equal(await app.page.evaluate(()=>games()[gameIndex].id),1);
 });
+
+test("Adicionar jogos mostra o QR Code que o servidor mandou, e só se for imagem embutida",async t=>{
+  const qr = process.env.BLOOM_TEST_QR || "data:image/svg+xml;base64,"+Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><path d="M0 0h8v8H0z"/></svg>').toString("base64");
+  const app = await open(t);
+  const answer = async adicionar=>{
+    await app.page.waitForFunction(()=>librarySyncRequest?.id);
+    const request = await app.page.evaluate(()=>librarySyncRequest.id);
+    await app.send({type:"librarySyncResult",request,answer:{...server({}),adicionar},jogos:[mario]});
+  };
+  await answer({url:"https://hub.exemplo",qr:"https://fora.exemplo/x.svg"});
+  await app.press("menu","down","down","down","down","a");
+  assert.equal(await app.page.getByText("Adicionar jogos",{exact:true}).count(),0);
+  await app.page.evaluate(()=>scheduleLibrarySync());
+  await answer({url:"https://hub.exemplo",qr});
+  await app.press("down","down","down");
+  assert.equal(await focused(app.page),"Adicionar jogos");
+  await app.press("a");
+  assert.equal(await app.page.locator("#plus .plus-side img").getAttribute("src"),qr);
+  assert.ok(await app.page.locator("#plus .plus-side img").evaluate(img=>img.decode().then(()=>img.naturalWidth>0)));
+  if (process.env.BLOOM_TEST_SHOT) await app.page.screenshot({path:process.env.BLOOM_TEST_SHOT});
+  await app.press("b");
+  assert.equal(await focused(app.page),"Adicionar jogos");
+});
