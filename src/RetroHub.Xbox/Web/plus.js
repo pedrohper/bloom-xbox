@@ -151,6 +151,55 @@ function galaxyControls(game) {
     "Analógico esquerdo  ·  Andar", "Y ou LB  ·  Câmera", "Menu  ·  Pausar"];
 }
 const padOrder=[["lt"],["lb"],["rb"],["rt"],["x"],["y"],["a"],["b"],["view"],["menu"],["left","←"],["right","→"],["up","↑"],["down","↓"]];
+// Ícone, cor e explicação de cada ajuste. A explicação aparece ao lado da linha em foco.
+const settingsViews=["center","style","audio","network"];
+const settingLooks={
+  "Perfis e avatar":["people","#388afa","Troque quem está jogando ou o seu avatar. Os ajustes ficam em cada perfil."],
+  "Aparência":["palette","#9772ff","Tema, cores, fundo, tamanho do texto e animações."],
+  "Som e música":["gMusic","#eb5999","Sons da interface e a música que toca em cada tela."],
+  "Sistema e SSD":["drive","#ffa917","Jogos encontrados, saves conferidos e descanso de tela."],
+  "Bloom Doctor":["warning","#ff5766","Veja os jogos que não abriram bem e teste de novo."],
+  "Conquistas e retomada":["trophy","#ffa917","Como ligar as conquistas e voltar de onde você parou."],
+  "Primeiros passos":["help","#1fae9f","Reveja a apresentação do Bloom."],
+  "Tema":["moon","#9772ff","Automático fica claro das 7h às 21h e escuro à noite."],
+  "Destaque":["palette","#1fae9f","A cor que marca o que está selecionado."],
+  "Fundo":["picture","#388afa","Minha foto usa wallpaper.jpg da pasta BloomAvatars."],
+  "Contraste":["contrast","#ffa917","Cores mais fortes para ler de longe."],
+  "Zoom do texto":["text","#388afa","Aumenta os textos menores."],
+  "Animações":["wind","#1fae9f","Desligue para reduzir o movimento na tela."],
+  "Sons da interface":["speaker","#388afa","Toques ao navegar e escolher."],
+  "Música ambiente":["gMusic","#eb5999","Automática muda com a tela e a hora do dia. SSD toca music.wav de BloomAvatars."],
+  "Descanso de tela":["moon","#9772ff","Mostra as capas quando o controle fica parado."],
+  "Reler SSD":["swap","#1fae9f","Procure de novo depois de copiar jogos para o SSD."],
+  "Diagnóstico do Xbox":["chip","#388afa","Informações do console para achar um problema."],
+  "Detalhes":["info","#388afa"],
+  "Favoritar":["starOutline","#ffa917"],
+  "Tirar dos favoritos":["star","#ffa917"],
+  "Tirar dos recentes":["clock","#ff5766"],
+  "Ajustes":["gear","#9772ff"]
+};
+const switchedOn=["Ativadas","Ativados","Alto","Grande"], switchedOff=["Reduzidas","Desativados","Padrão"];
+// Fazem a ação na hora, sem abrir outra tela.
+const actsHere=["Favoritar","Tirar dos favoritos","Tirar dos recentes","Reler SSD"];
+function settingGlyph(name) {
+  const [drawing,color]=settingLooks[name] ?? ["library","#ffa917"];
+  const svg=glyph(drawing);
+  svg.style.color=color;
+  return svg;
+}
+/** Veste a linha de um ajuste: ícone, interruptor ou valor com setas. */
+function dressSetting(item,{name,action,sub}) {
+  item.prepend(settingGlyph(name));
+  const value=item.querySelector("small");
+  const on=switchedOn.includes(sub);
+  if(value && (on || switchedOff.includes(sub))) {
+    item.setAttribute("role","switch");
+    item.setAttribute("aria-checked",String(on));
+    value.replaceWith(Object.assign(document.createElement("i"),{className:"switch"}));
+  } else if(action.length)item.classList.add("choice");
+  else if(!value && !actsHere.includes(name))item.append(label("small","›"));
+  if(name==="Destaque")value.prepend(Object.assign(document.createElement("i"),{className:"swatch"}));
+}
 function renderPanel() {
   const state=trail.at(-1), {kind,data}=state;
   const host=panel();
@@ -172,12 +221,12 @@ function renderPanel() {
   });
   const goto=(name,key,sub="")=>add(name,()=>showPanel(key),sub);
   const cycle=(name,values,current,save)=>add(name,d=>save(values[(values.indexOf(current)+d+values.length)%values.length]),current===0?"Sem nota":String(current||"Todos"));
-  let width=1, size=6, footer;
+  const setting=settingsViews.includes(kind) || kind==="quick";
+  let width=1, size=setting?8:6, footer;
   footer="↑ ↓  Escolher       A  Confirmar       B  Voltar";
   if(kind==="quick"){
     title(displayTitle(data.name),data.system);
     if(cover(data))hero(cover(data));
-    text(profile);
     add("Detalhes",()=>openCard(data));
     if(!partyContext())add(favorites.includes(data)?"Tirar dos favoritos":"Favoritar",()=>{closePanel();toggleFavorite(data);draw();});
     if(!partyContext() && recent.includes(data))add("Tirar dos recentes",()=>{
@@ -189,7 +238,6 @@ function renderPanel() {
     goto("Ajustes","center");
   } else if (kind==="center") {
     title("Ajustes",profile);
-    hero(icon(avatar)); text("Os ajustes ficam neste perfil.");
     goto("Perfis e avatar","profiles",profile); goto("Aparência","style",themes[prefs.theme]);
     goto("Som e música","audio",styles.music); goto("Sistema e SSD","network",all.length.toLocaleString("pt-BR")+" jogos");
     if(libraryScreen())goto(libraryTitle,"library");
@@ -214,7 +262,7 @@ function renderPanel() {
     }
     if(kind==="profiles" && !selectedProfile())add("Editar meu avatar",()=>{closePanel();chooseAvatar("view");});
   } else if (kind==="style") {
-    title("Aparência",profile); hero(icon(avatar)); text("As preferências ficam neste perfil.");
+    title("Aparência",profile);
     footer="← →  Alterar       A  Avançar       B  Voltar";
     const names=Object.values(themes);
     cycle("Tema",names,themes[prefs.theme],v=>setPref("theme",Object.keys(themes)[names.indexOf(v)]));
@@ -224,7 +272,6 @@ function renderPanel() {
       ["contrast","Contraste",["Padrão","Alto"]],["size","Zoom do texto",["Padrão","Grande"]]
     ]) cycle(name,opts,styles[k]||opts[0],v=>setStyle(k,v));
     cycle("Animações",["Ativadas","Reduzidas"],prefs.motion?"Ativadas":"Reduzidas",v=>setPref("motion",v==="Ativadas"));
-    text("O tema Automático fica claro das 7h às 21h. Minha foto usa wallpaper.jpg em BloomAvatars.");
   } else if (kind==="pad") {
     title("Controles","Botões na tela");
     footer="← →  Alterar       A  Avançar       B  Voltar";
@@ -249,11 +296,10 @@ function renderPanel() {
     text(data.count?data.count+(data.count===1?" toque":" toques"):"Aperte qualquer botão.");
     text("O analógico esquerdo acende as setas. O direito e os cliques não passam pelo Bloom.");
   } else if (kind==="audio") {
-    title("Som e música",profile); hero(icon(avatar));
+    title("Som e música",profile);
     footer="← →  Alterar       A  Avançar       B  Voltar";
     cycle("Sons da interface",["Ativados","Desativados"],prefs.sound?"Ativados":"Desativados",v=>setPref("sound",v==="Ativados"));
     cycle("Música ambiente",musicChoices,styles.music,v=>{setStyle("music",v);ambient();});
-    text("Automática muda com a tela e, no Início, com a hora do dia. SSD toca music.wav de BloomAvatars.");
   } else if (kind==="filter") {
     title("Buscar e sortear","Ajuste com ← →");
     const found=filteredGames(data);
@@ -562,6 +608,12 @@ function renderPanel() {
   head.firstElementChild.id="panel-title";
   state.actions=actions;state.size=size;state.width=width;
   state.index=Math.max(0,Math.min(actions.length-1,state.index));
+  if(settingsViews.includes(kind)) {
+    const {name}=actions[state.index];
+    const about=label("div","");about.className="about";
+    about.append(settingGlyph(name),label("h3",name),label("p",settingLooks[name]?.[2] ?? "Escolha os jogos que ficam em cada aparelho."));
+    side.prepend(about);
+  }
   if(actions[state.index]?.game?.storeGame)footer="View  Ficha       A  Onde jogar       B  Voltar";
   else if(actions[state.index]?.game)footer="View  Ficha       A  Jogar       B  Voltar";
   const start=Math.floor(state.index/size)*size;
@@ -574,6 +626,7 @@ function renderPanel() {
     if(a.today)item.classList.add("today");
     if(a.art){const img=artwork(a.art);img.onerror=()=>img.remove();item.append(img);}
     item.append(label("strong",a.name));if(a.sub)item.append(label("small",a.sub));
+    if(setting)dressSetting(item,a);
     item.classList.toggle("focused",start+i===state.index);list.append(item);
   }
   if(actions.length>size && kind!=="calendar")footer="LT / RT  Página     "+(state.index+1)+" / "+actions.length+"     "+footer;

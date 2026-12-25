@@ -574,7 +574,7 @@ test("settings never repeat a dock shortcut and keep every preference in one pla
   assert.equal(await page.locator("#panel-title").innerText(),"Ajustes");
   assert.equal(dock.at(-1),"Ajustes");
   const settings = await names();
-  assert.deepEqual(settings,["Perfis e avatar","Aparência","Som e música","Sistema e SSD","Bloom Doctor","Conquistas e retomada"]);
+  assert.deepEqual(settings,["Perfis e avatar","Aparência","Som e música","Sistema e SSD","Bloom Doctor","Conquistas e retomada","Primeiros passos"]);
   for (const name of dock) assert.ok(!settings.includes(name),name);
   await press("down","a");
   assert.deepEqual(await names(),["Tema","Destaque","Fundo","Contraste","Zoom do texto","Animações"]);
